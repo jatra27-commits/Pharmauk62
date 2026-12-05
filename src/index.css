@@ -1,158 +1,511 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary-bg: #101827;
-  --color-secondary-bg: #F3F6FA;
-  --color-main-blue: #2563EB;
-  --color-accent-blue: #60A5FA;
-  --color-main-white: #FFFFFF;
-  --color-success: #16A34A;
+  --color-primary-bg: #e6ebf1;
+  --color-secondary-bg: #ffffff;
+  --color-main-blue: #0f2942;
+  --color-accent-blue: #1e4b75;
+  --color-main-white: #0f172a;
+  --color-success: #047857;
+
+  /* Premium UK Clinical Luxury Palette: Cool Platinum-Mist Canvas + Deep Ink + Royal Navy + Emerald */
+  --color-slate-50: #0f172a;
+  --color-slate-100: #111c2d;
+  --color-slate-200: #1e293b;
+  --color-slate-300: #334155;
+  --color-slate-400: #475569;
+  --color-slate-500: #64748b;
+  --color-slate-600: #94a3b8;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #d8e0ea;
+  --color-slate-900: #eef2f6;
+  --color-slate-950: #e6ebf1;
+
+  --color-gray-100: #111827;
+  --color-gray-200: #1f2937;
+  --color-gray-300: #374151;
+  --color-gray-400: #4b5563;
+  --color-gray-500: #6b7280;
+  --color-gray-700: #cbd5e1;
+  --color-gray-800: #d8e0ea;
+  --color-gray-900: #eef2f6;
+
+  /* Royal Clinical Navy accents */
+  --color-blue-50: #0b1f33;
+  --color-blue-100: #0f2942;
+  --color-blue-200: #163a5f;
+  --color-blue-300: #1e4b75;
+  --color-blue-400: #163a5f;
+  --color-blue-500: #163a5f;
+  --color-blue-600: #0f2942;
+  --color-blue-700: #bfd0e2;
+  --color-blue-800: #d1dfec;
+  --color-blue-900: #e3ecf5;
+  --color-blue-950: #edf3f9;
+
+  --color-cyan-50: #0b2436;
+  --color-cyan-100: #0f2942;
+  --color-cyan-200: #163a5f;
+  --color-cyan-300: #154266;
+  --color-cyan-400: #0f2942;
+  --color-cyan-500: #0f2942;
+  --color-cyan-600: #0f2942;
+  --color-cyan-700: #b8cde0;
+  --color-cyan-800: #cddde9;
+  --color-cyan-900: #e2ecf4;
+  --color-cyan-950: #ecf2f8;
+
+  /* Refined Clinical Emerald trust accents */
+  --color-emerald-50: #064e3b;
+  --color-emerald-100: #065f46;
+  --color-emerald-200: #047857;
+  --color-emerald-300: #065f46;
+  --color-emerald-400: #047857;
+  --color-emerald-500: #059669;
+  --color-emerald-600: #047857;
+  --color-emerald-700: #b7d7cc;
+  --color-emerald-800: #cfe3dc;
+  --color-emerald-900: #e2efea;
+  --color-emerald-950: #ecf5f1;
+
+  --color-teal-200: #115e59;
+  --color-teal-300: #0f766e;
+  --color-teal-400: #0f766e;
+  --color-teal-500: #0f766e;
+  --color-teal-600: #115e59;
+  --color-teal-700: #b8d8d5;
+  --color-teal-800: #cee3e1;
+  --color-teal-900: #e3f0ee;
+  --color-teal-950: #ecf5f4;
+
+  --color-green-200: #166534;
+  --color-green-300: #15803d;
+  --color-green-400: #15803d;
+  --color-green-500: #15803d;
+  --color-green-600: #166534;
+  --color-green-700: #bad8c4;
+  --color-green-800: #d1e6d8;
+  --color-green-900: #e4f1e8;
+  --color-green-950: #edf6f0;
+
+  /* Warm Champagne Gold for star ratings & highlights */
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #c88a1e;
+  --color-amber-500: #b45309;
+  --color-amber-600: #92400e;
+  --color-amber-700: #e5d2a9;
+  --color-amber-800: #efe1c4;
+  --color-amber-900: #f6ecda;
+  --color-amber-950: #faf3e8;
+
+  /* Muted Burgundy / Rose for out-of-stock & warnings */
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-rose-500: #9f1239;
+  --color-rose-600: #881337;
+  --color-rose-700: #e6c2cb;
+  --color-rose-800: #efd4db;
+  --color-rose-900: #f6e4e9;
+  --color-rose-950: #faeff2;
+
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-red-500: #991b1b;
+  --color-red-600: #7f1d1d;
+  --color-red-700: #e6c3c3;
+  --color-red-800: #f0d6d6;
+  --color-red-900: #f7e6e6;
+  --color-red-950: #fbf0f0;
+
+  --color-fuchsia-300: #6b21a8;
+  --color-fuchsia-400: #581c87;
+  --color-purple-300: #5b21b6;
+  --color-purple-400: #4c1d95;
+  --color-purple-500: #5b21b6;
+  --color-purple-900: #ece6f7;
+  --color-purple-950: #f4f0fb;
+  --color-indigo-300: #1e3a8a;
+  --color-indigo-400: #1e3a8a;
+  --color-indigo-500: #1e40af;
+  --color-indigo-600: #0f2942;
+  --color-sky-300: #0c4a6e;
+  --color-sky-400: #0369a1;
+  --color-sky-500: #0369a1;
 }
 
 @layer base {
   :root {
-    --bg-primary: #101827;
-    --bg-secondary: #F3F6FA;
-    --color-main-blue: #2563EB;
-    --color-accent-blue: #60A5FA;
-    --color-main-white: #FFFFFF;
-    --color-success: #16A34A;
+    --bg-primary: #e6ebf1;
+    --bg-secondary: #ffffff;
+    --color-main-blue: #0f2942;
+    --color-accent-blue: #1e4b75;
+    --color-main-white: #0f172a;
+    --color-success: #047857;
 
-    --bg-main: #101827;
-    --bg-card: #172339;
-    --bg-card-hover: #1e293b;
-    --border-blue: rgba(96, 165, 250, 0.22);
-    --border-blue-light: rgba(96, 165, 250, 0.45);
+    --bg-main: #e6ebf1;
+    --bg-card: #ffffff;
+    --bg-card-hover: #f8fafc;
+    --border-blue: rgba(15, 41, 66, 0.12);
+    --border-blue-light: rgba(15, 41, 66, 0.28);
+    --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-heading: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  html {
+    font-size: 16px;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    background-color: #e4e9f0;
+    color: #0f172a;
   }
 
   body {
-    background-color: #101827;
-    color: #FFFFFF;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #e4e9f0;
+    background-image:
+      radial-gradient(ellipse 75% 55% at 15% 0%, rgba(255, 250, 240, 0.72) 0%, rgba(228, 233, 240, 0) 65%),
+      radial-gradient(ellipse 70% 55% at 88% 8%, rgba(202, 217, 234, 0.65) 0%, rgba(228, 233, 240, 0) 65%),
+      linear-gradient(180deg, #dde4ec 0%, #e7ecf2 42%, #dfe5ed 100%);
+    background-attachment: fixed;
+    color: #0f172a;
+    font-family: var(--font-body);
     letter-spacing: -0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
   }
-  
-  h1, h2, h3, .font-serif-heading, .font-display {
-    font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  h1, h2, h3, h4, .font-serif-heading, .font-display {
+    font-family: var(--font-heading);
     letter-spacing: -0.025em;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    color: #0b192c;
+  }
+
+  input, select, textarea {
+    color: #0f172a;
+    background-color: #f8fafc;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: #64748b !important;
   }
 }
 
-/* Typography Format Themes & CSS Variables */
-:root {
-  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-heading: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+/* Map dark-mode white text to rich Deep Ink Navy-Charcoal on light surfaces */
+.text-white,
+[class~="hover:text-white"]:hover {
+  color: #0f172a !important;
 }
 
-html.text-format-modern,
-body.text-format-modern,
-.text-format-modern {
-  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-heading: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+/* Primary page sections -> Rich Platinum-Slate Mist with soft satin sheen (NOT stark white) */
+[class~="bg-[#101827]"],
+[class~="bg-[#0b0f19]"],
+[class~="bg-[#080c14]"],
+[class~="bg-[#0c1322]"],
+[class~="bg-[#01140e]"],
+[class~="bg-[#010b08]"],
+[class~="bg-[#010e0a]"],
+[class~="bg-[#011811]"],
+[class~="bg-[#0e1626]"] {
+  background-color: #e4e9f0 !important;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 18% 0%, rgba(255, 252, 246, 0.55) 0%, rgba(228, 233, 240, 0) 65%),
+    radial-gradient(ellipse 65% 50% at 85% 5%, rgba(199, 214, 232, 0.5) 0%, rgba(228, 233, 240, 0) 65%),
+    linear-gradient(180deg, #e1e7ef 0%, #e8edf3 55%, #dfe5ee 100%) !important;
+  color: #0f172a !important;
 }
 
-html.text-format-clean,
-body.text-format-clean,
-.text-format-clean {
-  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-heading: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+/* Form controls, strip pills & compact badges -> Clean Soft Mist White */
+input[class~="bg-[#101827]"],
+select[class~="bg-[#101827]"],
+textarea[class~="bg-[#101827]"],
+option[class~="bg-[#101827]"],
+input[class~="bg-[#01140e]"],
+select[class~="bg-[#01140e]"],
+textarea[class~="bg-[#01140e]"],
+button[class~="bg-[#101827]"],
+button[class~="bg-[#01140e]"],
+span[class~="bg-[#101827]"],
+span[class~="bg-[#01140e]"],
+a[class~="bg-[#101827]"],
+a[class~="bg-[#01140e]"] {
+  background-color: #f3f6fa !important;
+  background-image: none !important;
+  border-color: rgba(15, 41, 66, 0.14) !important;
 }
 
-html.text-format-lexend,
-body.text-format-lexend,
-.text-format-lexend {
-  --font-body: 'Lexend', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-heading: 'Lexend', -apple-system, BlinkMacSystemFont, sans-serif;
+button[class~="bg-[#101827]"]:hover,
+button[class~="bg-[#01140e]"]:hover,
+a[class~="bg-[#101827]"]:hover,
+a[class~="bg-[#01140e]"]:hover {
+  background-color: #e8eef6 !important;
+  border-color: rgba(15, 41, 66, 0.3) !important;
 }
 
-html.text-format-classic,
-body.text-format-classic,
-.text-format-classic {
-  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-heading: 'Source Serif 4', Georgia, serif;
+/* Sticky headers & floating glass surfaces -> Frosted Silver-Pearl Glass */
+[class*="bg-[#101827]/"],
+[class*="bg-[#0b0f19]/"],
+[class*="bg-[#01140e]/"] {
+  background-color: rgba(235, 240, 246, 0.86) !important;
+  backdrop-filter: blur(18px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(150%) !important;
+  border-color: rgba(15, 41, 66, 0.12) !important;
+  color: #0f172a !important;
 }
 
-/* Enforce font family across standard elements and Tailwind classes */
-html,
-body,
-button,
-input,
-select,
-textarea,
-p,
-span,
-div,
-.font-sans {
-  font-family: var(--font-body);
+[class*="bg-[#172339]/"],
+[class*="bg-[#0f172a]/"],
+[class*="bg-[#021811]/"],
+[class*="bg-[#031d14]/"] {
+  background-color: rgba(250, 252, 255, 0.92) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  box-shadow: 0 6px 24px -6px rgba(15, 31, 51, 0.14), 0 1px 2px rgba(15, 31, 51, 0.06) !important;
+  color: #0f172a !important;
 }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-.font-serif-heading,
-.font-display {
-  font-family: var(--font-heading) !important;
+/* Floating Luxury Pearl Cards standing out cleanly off the #e4e9f0 canvas */
+[class~="bg-[#172339]"],
+[class~="bg-[#0f172a]"],
+[class~="bg-[#141f33]"],
+[class~="bg-[#021811]"],
+[class~="bg-[#031d14]"],
+[class~="bg-[#032117]"],
+[class~="bg-[#03261a]"],
+[class~="bg-[#032318]"],
+[class~="bg-[#042017]"],
+[class~="bg-[#042419]"],
+[class~="bg-[#111c30]"] {
+  background-color: #fafcfe !important;
+  background-image: linear-gradient(180deg, #ffffff 0%, #f7f9fc 100%) !important;
+  border-color: rgba(15, 41, 66, 0.1) !important;
+  color: #0f172a !important;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -12px rgba(15, 34, 58, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
 }
 
-/* Text Size Scaling on html so REM units actually scale uniformly */
-html.text-scale-compact {
-  font-size: 14px !important;
-}
-html.text-scale-normal {
-  font-size: 16px !important;
-}
-html.text-scale-large {
-  font-size: 18px !important;
+/* Secondary elevated surfaces -> Soft Cool Cloud */
+[class~="bg-[#1e293b]"],
+[class~="bg-[#1e2f4d]"],
+[class~="bg-[#162238]"],
+[class~="bg-[#053625]"],
+[class~="bg-[#043323]"],
+[class~="bg-[#05251a]"],
+[class~="bg-[#073826]"],
+[class~="bg-[#053048]"],
+[class~="bg-[#032030]"] {
+  background-color: #e9eff6 !important;
+  background-image: none !important;
+  color: #0f172a !important;
 }
 
-/* Custom Blue Cards, Shadows and Borders conforming to #101827 / #2563EB / #60A5FA */
+/* Hero / Feature / Thumbnail spotlight containers -> Layered Champagne-Slate satin gradient */
+[class*="from-[#"] {
+  background-color: #edf1f6 !important;
+  background-image:
+    radial-gradient(ellipse 85% 70% at 50% 0%, #ffffff 0%, #eaeff5 60%, #dfe6ef 100%) !important;
+  color: #0f172a !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 24px -12px rgba(15, 34, 58, 0.11) !important;
+}
+
+/* Refined accent text & borders */
+[class~="text-[#60A5FA]"] {
+  color: #163a5f !important;
+}
+
+[class~="text-[#4ade80]"],
+[class~="text-[#25D366]"] {
+  color: #047857 !important;
+}
+
+[class~="text-[#0088cc]"] {
+  color: #0369a1 !important;
+}
+
+[class~="border-[#60A5FA]"],
+[class~="border-[#2563EB]"] {
+  border-color: #163a5f !important;
+}
+
+[class~="border-[#16A34A]"] {
+  border-color: #047857 !important;
+}
+
+[class*="border-[#60A5FA]/"] {
+  border-color: rgba(22, 58, 95, 0.24) !important;
+}
+
+[class*="border-[#16A34A]/"],
+[class*="border-[#25D366]/"] {
+  border-color: rgba(4, 120, 87, 0.28) !important;
+}
+
+[class*="border-[#0088cc]/"] {
+  border-color: rgba(3, 105, 161, 0.28) !important;
+}
+
+/* Soft tinted pill / selected pack / badge backgrounds */
+[class~="bg-[#2563EB]/20"],
+[class~="bg-[#2563EB]/15"],
+[class~="bg-[#2563EB]/10"] {
+  background-color: #e1ebf5 !important;
+  color: #0f2942 !important;
+}
+
+[class~="bg-[#16A34A]/20"],
+[class~="bg-[#16A34A]/15"],
+[class~="bg-[#25D366]/20"] {
+  background-color: #dff2ea !important;
+  color: #065f46 !important;
+}
+
+[class~="bg-[#0088cc]/20"] {
+  background-color: #e0f0f8 !important;
+  color: #0c4a6e !important;
+}
+
+/* Primary CTA Buttons -> Signature Deep Royal Clinical Navy with crisp white text */
+[class~="bg-[#2563EB]"],
+[class~="bg-cyan-500"],
+[class~="bg-cyan-600"],
+[class~="bg-blue-600"],
+[class~="bg-indigo-600"],
+[class~="bg-black"] {
+  background-color: #0f2942 !important;
+  background-image: linear-gradient(180deg, #19426a 0%, #0d2339 100%) !important;
+  color: #ffffff !important;
+  border-color: #0d2339 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 5px 14px -3px rgba(13, 35, 57, 0.34) !important;
+}
+
+[class~="bg-[#2563EB]"]:hover,
+[class~="bg-cyan-500"]:hover,
+[class~="bg-cyan-600"]:hover,
+[class~="bg-blue-600"]:hover,
+[class~="bg-indigo-600"]:hover {
+  background-color: #163a5f !important;
+  background-image: linear-gradient(180deg, #215282 0%, #13314f 100%) !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 8px 18px -4px rgba(13, 35, 57, 0.42) !important;
+}
+
+/* Trust / WhatsApp / Added Success Buttons -> Deep Clinical Emerald */
+[class~="bg-[#16A34A]"],
+[class~="bg-[#25D366]"],
+[class~="bg-emerald-500"],
+[class~="bg-emerald-600"],
+[class~="bg-teal-500"] {
+  background-color: #047857 !important;
+  background-image: linear-gradient(180deg, #059669 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  border-color: #047857 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 4px 12px -2px rgba(4, 120, 87, 0.3) !important;
+}
+
+[class~="bg-[#16A34A]"]:hover,
+[class~="bg-emerald-500"]:hover,
+[class~="bg-emerald-600"]:hover,
+[class~="bg-teal-500"]:hover {
+  background-color: #065f46 !important;
+  background-image: linear-gradient(180deg, #047857 0%, #065f46 100%) !important;
+  color: #ffffff !important;
+}
+
+/* Telegram circular badge */
+[class~="bg-[#0088cc]"] {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+/* Keep text & icons pure white inside solid dark/accent buttons */
+[class~="bg-[#2563EB]"] *,
+[class~="bg-[#16A34A]"] *,
+[class~="bg-[#0088cc]"] *,
+[class~="bg-[#25D366]"] *,
+[class~="bg-cyan-500"] *,
+[class~="bg-cyan-600"] *,
+[class~="bg-blue-600"] *,
+[class~="bg-emerald-500"] *,
+[class~="bg-emerald-600"] *,
+[class~="bg-teal-500"] *,
+[class~="bg-indigo-600"] *,
+[class~="bg-black"] * {
+  color: #ffffff !important;
+}
+
+/* Keep modal backdrops rich translucent navy-charcoal with soft blur */
+[class*="bg-black/"] {
+  background-color: rgba(11, 25, 44, 0.5) !important;
+  backdrop-filter: blur(6px) !important;
+}
+
+/* Utility cards */
 .cyan-card, .emerald-card, .blue-card {
-  background: linear-gradient(145deg, #172339 0%, #101827 100%);
-  border: 1px solid rgba(96, 165, 250, 0.22);
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9fc 100%);
+  border: 1px solid rgba(15, 41, 66, 0.1);
+  color: #0f172a;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -12px rgba(15, 34, 58, 0.12);
 }
 
 .cyan-card:hover, .emerald-card:hover, .blue-card:hover {
-  border-color: rgba(96, 165, 250, 0.5);
-  box-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.25);
+  border-color: rgba(22, 58, 95, 0.32);
+  box-shadow:
+    0 4px 12px rgba(15, 23, 42, 0.06),
+    0 16px 36px -12px rgba(15, 34, 58, 0.18);
 }
 
 .cyan-glow, .emerald-glow, .blue-glow {
-  box-shadow: 0 0 35px -5px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 12px 32px -10px rgba(15, 41, 66, 0.16);
 }
 
-.cyan-glow-sm, .emerald-glow-sm, .blue-glow-sm {
-  box-shadow: 0 0 15px -3px rgba(37, 99, 235, 0.25);
+.cyan-glow-sm, .emerald-glow-sm, .blue-glow-sm, .amber-glow-sm {
+  box-shadow: 0 4px 12px -2px rgba(15, 41, 66, 0.1);
 }
 
-.amber-glow-sm {
-  box-shadow: 0 0 15px -3px rgba(251, 191, 36, 0.3);
+/* Hide scrollbars cleanly for horizontal pill bars on mobile */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
-/* Custom scrollbar for #101827 UI */
+/* Custom scrollbar matching Platinum-Slate Mist */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #101827;
+  background: #dfe5ee;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #94a3b8;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2563EB;
+  background: #0f2942;
 }
 
 /* Animations */

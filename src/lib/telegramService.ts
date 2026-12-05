@@ -80,3 +80,37 @@ export async function verifyTelegramBotToken(params: {
     };
   }
 }
+
+export interface TelegramDetectedChat {
+  id: string;
+  title: string;
+  username?: string;
+  type: string;
+}
+
+/** Auto-detects personal/group/channel Chat IDs from recent /start messages sent to the bot */
+export async function detectTelegramChatIds(botToken?: string): Promise<{
+  success: boolean;
+  chats: TelegramDetectedChat[];
+  message: string;
+}> {
+  try {
+    const res = await fetch('/api/telegram/detect-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botToken })
+    });
+    const data = await res.json();
+    return {
+      success: Boolean(data.success),
+      chats: Array.isArray(data.chats) ? data.chats : [],
+      message: data.message || 'Could not detect Chat ID.'
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      chats: [],
+      message: err?.message || 'Network error while detecting Chat ID.'
+    };
+  }
+}

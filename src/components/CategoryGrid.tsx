@@ -52,25 +52,25 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
   ];
 
   return (
-    <section className="py-8 bg-[#0b0f19]">
+    <section className="py-6 sm:py-8 bg-[#101827] border-b border-slate-800/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5 sm:mb-6">
           <div>
-            <span className="text-xs font-semibold text-cyan-400 uppercase tracking-widest">
+            <span className="text-xs font-semibold text-[#60A5FA] uppercase tracking-widest">
               Clinical Specialities
             </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white font-serif-heading">
+            <h2 className="text-xl sm:text-3xl font-bold text-white font-serif-heading">
               Shop by Medical Category
             </h2>
           </div>
           <button
             onClick={() => onSelectCategory('All')}
-            className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
+            className={`self-start sm:self-auto text-xs font-semibold px-3.5 py-2 rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
               selectedCategory === 'All'
-                ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-bold'
-                : 'text-slate-300 border-slate-700 hover:border-cyan-400 bg-[#0f172a]'
+                ? 'bg-[#2563EB] text-white border-[#60A5FA] font-bold shadow-md shadow-blue-900/40'
+                : 'text-slate-200 border-slate-700 hover:border-[#60A5FA] bg-[#172339]'
             }`}
           >
             View All Categories ({products.length})
@@ -78,7 +78,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
         </div>
 
         {/* Category Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           {categories.map((cat) => {
             const count = products.filter(p => p.category === cat.name).length;
             const isSelected = selectedCategory === cat.name;
@@ -87,36 +87,36 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
               <button
                 key={cat.name}
                 onClick={() => onSelectCategory(cat.name)}
-                className={`p-4 rounded-xl text-left transition-all relative overflow-hidden group cursor-pointer border ${
+                className={`p-3 sm:p-4 rounded-xl text-left transition-all relative overflow-hidden group cursor-pointer border ${
                   isSelected
-                    ? 'bg-gradient-to-br from-[#111e38] to-[#0c1527] border-cyan-400 shadow-lg shadow-cyan-950/80 scale-[1.02]'
-                    : 'bg-[#0f172a]/80 border-slate-800 hover:border-cyan-500/50 hover:bg-[#162033]'
+                    ? 'bg-gradient-to-br from-[#1b2d4d] to-[#172339] border-[#60A5FA] shadow-lg shadow-blue-950/60 ring-1 ring-[#60A5FA]/40'
+                    : 'bg-[#172339] border-slate-800 hover:border-[#60A5FA]/60 hover:bg-[#1c2b45]'
                 }`}
               >
                 {cat.popular && (
-                  <span className="absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded bg-cyan-400/20 text-cyan-300 border border-cyan-400/30 uppercase tracking-wider">
+                  <span className="absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#2563EB]/20 text-[#60A5FA] border border-[#60A5FA]/30 uppercase tracking-wider">
                     Popular
                   </span>
                 )}
 
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 transition-colors ${
+                <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-2.5 sm:mb-3 transition-colors ${
                   isSelected 
-                    ? 'bg-cyan-500 text-slate-950' 
-                    : 'bg-cyan-950/60 text-cyan-400 group-hover:bg-cyan-900/80 group-hover:text-cyan-200 border border-cyan-700/30'
+                    ? 'bg-[#2563EB] text-white' 
+                    : 'bg-[#101827] text-[#60A5FA] group-hover:bg-[#2563EB]/20 group-hover:text-white border border-slate-700/80'
                 }`}>
                   {cat.icon}
                 </div>
 
-                <h3 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors">
+                <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-[#60A5FA] transition-colors leading-snug">
                   {cat.name}
                 </h3>
-                <p className="text-xs text-slate-400 mt-1 line-clamp-1">
+                <p className="text-[11px] sm:text-xs text-slate-400 mt-1 line-clamp-2 sm:line-clamp-1">
                   {cat.description}
                 </p>
 
-                <div className="mt-3 flex items-center justify-between text-[11px] text-cyan-400 font-medium">
+                <div className="mt-2.5 sm:mt-3 flex items-center justify-between text-[11px] text-[#60A5FA] font-medium">
                   <span>{count} Treatments</span>
-                  <span className="text-cyan-500 group-hover:translate-x-1 transition-transform">→</span>
+                  <span className="text-[#60A5FA] group-hover:translate-x-1 transition-transform">→</span>
                 </div>
               </button>
             );

@@ -27,20 +27,29 @@ import {
   AdminMenuKey
 } from '../types';
 import {
+  DEFAULT_STORE_SETTINGS,
   getOrdersFromFirestore,
   listenToOrdersFromFirestore,
   getProductsFromFirestore,
+  listenToProductsFromFirestore,
   getCategoriesFromFirestore,
+  listenToCategoriesFromFirestore,
   getCouponsFromFirestore,
+  listenToCouponsFromFirestore,
   getAutoRefillsFromFirestore,
+  listenToAutoRefillsFromFirestore,
   getBannersFromFirestore,
+  listenToBannersFromFirestore,
   getReviewsFromFirestore,
+  listenToReviewsFromFirestore,
   getFAQsFromFirestore,
+  listenToFAQsFromFirestore,
   getSubscribersFromFirestore,
+  listenToSubscribersFromFirestore,
   getStoreSettingsFromFirestore,
   listenToStoreSettingsFromFirestore,
   getStaffMembersFromFirestore,
-  seedInitialFirestoreData
+  listenToStaffMembersFromFirestore
 } from '../lib/firestoreService';
 import { canAccessTab, ROLE_PERMISSIONS } from '../utils/staffPermissions';
 
@@ -68,25 +77,7 @@ interface AdminPortalProps {
   onBackToStore?: () => void;
 }
 
-const DEFAULT_SETTINGS: StoreSettings = {
-  storeName: 'PureSleep Dispensary UK',
-  licenseNumber: 'GPhC #9012384',
-  contactEmail: 'dispensary@puresleep.co.uk',
-  contactPhone: '+44 7877 180391',
-  whatsappNumber: '+44 7877 180391',
-  physicalAddress: 'Harley Street Medical Quarter, London W1G 9QD',
-  shippingTracked48Fee: 2.99,
-  shippingTracked24Fee: 4.99,
-  shippingSpecialDeliveryFee: 8.99,
-  freeShippingThreshold: 40.0,
-  adminPin: '2026',
-  bankName: 'Barclays UK Commercial',
-  accountName: 'PURE SLEEP DISPENSARY LTD',
-  sortCode: '20-45-78',
-  accountNumber: '83920184',
-  cryptoUsdtWallet: 'TYZ9xL7p89kQW3m2VBNm71xK8fLq9J',
-  cryptoBtcWallet: 'bc1q9pxm2k89vwl7zqp08m3xl09n71v'
-};
+const DEFAULT_SETTINGS: StoreSettings = DEFAULT_STORE_SETTINGS;
 
 const ALL_ROLES: StaffRole[] = [
   'Super Admin',
@@ -138,9 +129,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [isMasterLoading, setIsMasterLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Sync initial products if passed down
+  // Sync initial products prop when updated from parent Firestore listener
   useEffect(() => {
-    if (initialProducts && initialProducts.length > 0) {
+    if (Array.isArray(initialProducts)) {
       setProducts(initialProducts);
     }
   }, [initialProducts]);
@@ -181,25 +172,63 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     };
   }, []);
 
-  // Initial load & real-time listeners
+  // Initial load & real-time Firebase Firestore listeners for ALL admin collections
   useEffect(() => {
     fetchAllAdminData();
 
-    const unsubscribeOrders = listenToOrdersFromFirestore((newOrders) => {
-      setOrders(newOrders);
-      markSyncedNow();
-    });
-
-    const unsubscribeSettings = listenToStoreSettingsFromFirestore((liveSettings) => {
-      if (liveSettings) {
-        setSettings(liveSettings);
+    const unsubscribers = [
+      listenToOrdersFromFirestore((newOrders) => {
+        setOrders(newOrders);
         markSyncedNow();
-      }
-    });
+      }),
+      listenToProductsFromFirestore((liveProducts) => {
+        setProducts(Array.isArray(liveProducts) ? liveProducts : []);
+        markSyncedNow();
+      }),
+      listenToCategoriesFromFirestore((liveCategories) => {
+        setCategories(Array.isArray(liveCategories) ? (liveCategories as unknown as CategoryDefinition[]) : []);
+        markSyncedNow();
+      }),
+      listenToCouponsFromFirestore((liveCoupons) => {
+        setCoupons(Array.isArray(liveCoupons) ? liveCoupons : []);
+        markSyncedNow();
+      }),
+      listenToAutoRefillsFromFirestore((liveRefills) => {
+        setSubscriptions(Array.isArray(liveRefills) ? liveRefills : []);
+        markSyncedNow();
+      }),
+      listenToBannersFromFirestore((liveBanners) => {
+        setBanners(Array.isArray(liveBanners) ? liveBanners : []);
+        markSyncedNow();
+      }),
+      listenToReviewsFromFirestore((liveReviews) => {
+        setReviews(Array.isArray(liveReviews) ? liveReviews : []);
+        markSyncedNow();
+      }),
+      listenToFAQsFromFirestore((liveFaqs) => {
+        setFaqs(Array.isArray(liveFaqs) ? liveFaqs : []);
+        markSyncedNow();
+      }),
+      listenToSubscribersFromFirestore((liveSubs) => {
+        setSubscribers(Array.isArray(liveSubs) ? liveSubs : []);
+        markSyncedNow();
+      }),
+      listenToStoreSettingsFromFirestore((liveSettings) => {
+        if (liveSettings) {
+          setSettings(liveSettings);
+          markSyncedNow();
+        }
+      }),
+      listenToStaffMembersFromFirestore((liveStaff) => {
+        setStaffMembers(Array.isArray(liveStaff) ? liveStaff : []);
+        markSyncedNow();
+      })
+    ];
 
     return () => {
-      if (unsubscribeOrders) unsubscribeOrders();
-      if (unsubscribeSettings) unsubscribeSettings();
+      unsubscribers.forEach((unsub) => {
+        if (typeof unsub === 'function') unsub();
+      });
     };
   }, []);
 

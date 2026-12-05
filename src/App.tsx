@@ -356,7 +356,7 @@ export function App() {
       />
 
       {/* SEO Breadcrumb Bar, Document Title Sync, OpenGraph & Schema Structured Data */}
-      <SEOHead seo={currentSEO} showShareBadge={true} />
+      {activeTab !== 'admin' && <SEOHead seo={currentSEO} showShareBadge={true} />}
 
       {/* 2. Main Page Content Routed by Tab */}
       <main className="flex-1">
@@ -407,14 +407,14 @@ export function App() {
                   </div>
 
                   {/* Filter & Sort Bar */}
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2 bg-[#172339] border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-300">
-                      <ArrowUpDown className="w-3.5 h-3.5 text-[#60A5FA]" />
-                      <span className="text-slate-400 font-medium">Sort by:</span>
+                  <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                    <div className="flex items-center gap-2 bg-[#172339] border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-300 w-full sm:w-auto">
+                      <ArrowUpDown className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+                      <span className="text-slate-400 font-medium whitespace-nowrap">Sort by:</span>
                       <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as any)}
-                        className="bg-transparent text-white font-semibold focus:outline-none cursor-pointer"
+                        className="flex-1 sm:flex-none bg-transparent text-white font-semibold focus:outline-none cursor-pointer min-w-0"
                       >
                         <option value="featured" className="bg-[#101827]">Featured & Best Sellers</option>
                         <option value="rating" className="bg-[#101827]">Highest Rated (4.9+)</option>
@@ -611,45 +611,49 @@ export function App() {
       {/* 4. Master Footer */}
       <Footer setActiveTab={setActiveTab} />
 
-      {/* 5. Floating Quick Contact Channels (WhatsApp + Telegram) */}
-      <aside aria-label="Quick contact channels" className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2">
-        <a
-          id="floating-telegram-btn"
-          href="https://t.me/bossofbenzoo"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Direct Telegram Chat: @bossofbenzoo"
-          className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#072635]/95 backdrop-blur-sm hover:bg-[#0b384f] border border-cyan-500/60 shadow-xl text-white font-semibold text-xs transition-all duration-200 group"
-        >
-          <div className="w-6 h-6 rounded-full bg-[#0088cc] flex items-center justify-center text-white shrink-0 group-hover:scale-110 transition-transform shadow-sm">
-            <Send className="w-3.5 h-3.5" />
-          </div>
-          <div className="flex flex-col text-left leading-tight pr-1">
-            <span className="text-[9px] text-cyan-300 font-medium">Telegram Direct</span>
-            <span className="font-bold text-white text-[11px] font-mono">@bossofbenzoo</span>
-          </div>
-        </a>
+      {/* 5. Floating Quick Contact Channels (WhatsApp + Telegram — compact icon circles on phones, hidden on admin) */}
+      {activeTab !== 'admin' && (
+        <aside aria-label="Quick contact channels" className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2">
+          <a
+            id="floating-telegram-btn"
+            href="https://t.me/bossofbenzoo"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Direct Telegram Chat: @bossofbenzoo"
+            aria-label="Direct Telegram Chat"
+            className="flex items-center gap-2 p-2.5 sm:px-3 sm:py-2 rounded-full bg-[#172339]/95 backdrop-blur-sm hover:bg-[#1e2f4d] border border-[#60A5FA]/50 shadow-xl text-white font-semibold text-xs transition-all duration-200 group"
+          >
+            <div className="w-7 h-7 sm:w-6 sm:h-6 rounded-full bg-[#0088cc] flex items-center justify-center text-white shrink-0 group-hover:scale-110 transition-transform shadow-sm">
+              <Send className="w-3.5 h-3.5" />
+            </div>
+            <div className="hidden sm:flex flex-col text-left leading-tight pr-1">
+              <span className="text-[9px] text-[#60A5FA] font-medium">Telegram Direct</span>
+              <span className="font-bold text-white text-[11px] font-mono">@bossofbenzoo</span>
+            </div>
+          </a>
 
-        <a
-          id="floating-whatsapp-btn"
-          href="https://wa.me/message/DCDJEBZXRXSHJ1"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Chat with Pharmacist on WhatsApp: 07877 180391"
-          className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-full bg-[#073623]/95 backdrop-blur-sm hover:bg-[#0a4b31] border border-emerald-500/60 shadow-2xl hover:shadow-emerald-500/25 text-white font-semibold text-xs transition-all duration-200 group"
-        >
-          <div className="w-7 h-7 rounded-full bg-[#25D366] flex items-center justify-center text-white shrink-0 group-hover:scale-110 transition-transform shadow-md">
-            <MessageCircle className="w-4 h-4 fill-white" />
-          </div>
-          <div className="flex flex-col text-left leading-tight pr-1">
-            <span className="text-[10px] text-emerald-300 flex items-center gap-1 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              WhatsApp Online
-            </span>
-            <span className="font-bold text-white text-xs font-mono">07877 180391</span>
-          </div>
-        </a>
-      </aside>
+          <a
+            id="floating-whatsapp-btn"
+            href="https://wa.me/message/DCDJEBZXRXSHJ1"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Chat with Pharmacist on WhatsApp: 07877 180391"
+            aria-label="Chat with Pharmacist on WhatsApp"
+            className="flex items-center gap-2.5 p-2.5 sm:px-3.5 sm:py-2.5 rounded-full bg-[#172339]/95 backdrop-blur-sm hover:bg-[#1e2f4d] border border-[#16A34A]/60 shadow-2xl hover:shadow-emerald-500/20 text-white font-semibold text-xs transition-all duration-200 group"
+          >
+            <div className="w-7 h-7 rounded-full bg-[#16A34A] flex items-center justify-center text-white shrink-0 group-hover:scale-110 transition-transform shadow-md">
+              <MessageCircle className="w-4 h-4 fill-white" />
+            </div>
+            <div className="hidden sm:flex flex-col text-left leading-tight pr-1">
+              <span className="text-[10px] text-[#4ade80] flex items-center gap-1 font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse"></span>
+                WhatsApp Online
+              </span>
+              <span className="font-bold text-white text-xs font-mono">07877 180391</span>
+            </div>
+          </a>
+        </aside>
+      )}
 
     </div>
   );

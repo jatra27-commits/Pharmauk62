@@ -904,6 +904,22 @@ export async function getSubscribersFromFirestore(): Promise<SubscriberRecord[]>
   }
 }
 
+export function listenToSubscribersFromFirestore(callback: (subs: SubscriberRecord[]) => void): () => void {
+  try {
+    return onSnapshot(collection(db, SUBSCRIBERS_COLLECTION), (snap) => {
+      const list: SubscriberRecord[] = [];
+      snap.forEach((d) => {
+        list.push(d.data() as SubscriberRecord);
+      });
+      callback(list.sort((a, b) => (b.subscribedAt || 0) - (a.subscribedAt || 0)));
+    }, (error) => {
+      console.warn('[Firebase] Subscribers listener notice:', error);
+    });
+  } catch {
+    return () => {};
+  }
+}
+
 export async function addSubscriberToFirestore(email: string, source: string = 'Website Footer'): Promise<boolean> {
   if (!email || !email.includes('@')) return false;
   const cleanEmail = email.trim().toLowerCase();
@@ -984,8 +1000,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   accountNumber: "",
   accountName: "",
   bankAccounts: [],
-  cryptoUsdtTrc20: "TX9zV2aG7KLM90nBx4pQ12837482910kd",
-  cryptoBtcAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+  cryptoUsdtTrc20: "",
+  cryptoBtcAddress: "",
   telegramBotToken: "",
   telegramBotUsername: "",
   telegramChatId: "",
@@ -1064,6 +1080,22 @@ export async function getAuditLogsFromFirestore(): Promise<AuditLogEntry[]> {
   } catch (err) {
     console.warn('[Firebase] Audit logs fetch notice:', err);
     return [];
+  }
+}
+
+export function listenToAuditLogsFromFirestore(callback: (logs: AuditLogEntry[]) => void): () => void {
+  try {
+    return onSnapshot(collection(db, AUDIT_LOGS_COLLECTION), (snap) => {
+      const list: AuditLogEntry[] = [];
+      snap.forEach((d) => {
+        list.push(d.data() as AuditLogEntry);
+      });
+      callback(list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 100));
+    }, (error) => {
+      console.warn('[Firebase] Audit logs listener notice:', error);
+    });
+  } catch {
+    return () => {};
   }
 }
 
@@ -1163,11 +1195,25 @@ export async function getStaffMembersFromFirestore(): Promise<StaffMember[]> {
     const snap = await getDocs(collection(db, STAFF_COLLECTION));
     const list: StaffMember[] = [];
     snap.forEach((d) => list.push(d.data() as StaffMember));
-    if (list.length > 0) return list;
+    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   } catch (err) {
     console.warn('[Firebase] Staff fetch notice:', err);
+    return [];
   }
-  return DEFAULT_STAFF_MEMBERS;
+}
+
+export function listenToStaffMembersFromFirestore(callback: (staff: StaffMember[]) => void): () => void {
+  try {
+    return onSnapshot(collection(db, STAFF_COLLECTION), (snap) => {
+      const list: StaffMember[] = [];
+      snap.forEach((d) => list.push(d.data() as StaffMember));
+      callback(list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+    }, (error) => {
+      console.warn('[Firebase] Staff listener notice:', error);
+    });
+  } catch {
+    return () => {};
+  }
 }
 
 export async function saveStaffMemberToFirestore(staff: StaffMember): Promise<boolean> {

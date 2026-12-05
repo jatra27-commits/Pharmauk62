@@ -93,24 +93,24 @@ export const SEOHead: React.FC<SEOHeadProps> = ({ seo, showShareBadge = false })
   }
 
   return (
-    <div className="bg-[#031d14]/70 border-b border-emerald-800/40 py-2 px-4 text-xs">
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+    <div className="bg-[#0e1626] border-b border-slate-800/80 py-1.5 px-3 sm:px-4 text-xs">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
         {/* Breadcrumb List for Visual and Semantic Crawling */}
         {seo.breadcrumb && seo.breadcrumb.length > 0 && (
-          <nav aria-label="Breadcrumb" className="flex items-center space-x-1.5 text-emerald-400/80 overflow-x-auto py-0.5">
+          <nav aria-label="Breadcrumb" className="flex items-center space-x-1.5 text-slate-400 overflow-x-auto scrollbar-none py-0.5 min-w-0">
             {seo.breadcrumb.map((crumb, idx) => {
               const isLast = idx === seo.breadcrumb!.length - 1;
               return (
                 <React.Fragment key={crumb.url + idx}>
-                  {idx > 0 && <span className="text-emerald-700">/</span>}
+                  {idx > 0 && <span className="text-slate-600 shrink-0">/</span>}
                   {isLast ? (
-                    <span className="text-emerald-200 font-semibold truncate max-w-[200px]" aria-current="page">
+                    <span className="text-slate-200 font-semibold truncate max-w-[180px] sm:max-w-[280px]" aria-current="page">
                       {crumb.name}
                     </span>
                   ) : (
                     <a
                       href={crumb.url}
-                      className="hover:text-emerald-200 transition-colors whitespace-nowrap"
+                      className="hover:text-[#60A5FA] transition-colors whitespace-nowrap shrink-0"
                     >
                       {crumb.name}
                     </a>
@@ -122,26 +122,26 @@ export const SEOHead: React.FC<SEOHeadProps> = ({ seo, showShareBadge = false })
         )}
 
         {/* Share & Verified Permlink Action */}
-        <div className="flex items-center gap-3 ml-auto">
-          <span className="hidden sm:flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span className="hidden md:flex items-center gap-1 text-[11px] text-[#60A5FA] font-medium whitespace-nowrap">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
             <span>GPhC Verified UK Link</span>
           </span>
 
           <button
             onClick={handleCopyLink}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-900/60 hover:bg-emerald-800/80 text-emerald-300 hover:text-white border border-emerald-700/50 transition-all text-[11px] cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#172339] hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-700/80 transition-all text-[11px] cursor-pointer whitespace-nowrap"
             title="Copy permanent shareable link"
           >
             {copied ? (
               <>
-                <Check className="w-3 h-3 text-emerald-400" />
-                <span>Link Copied!</span>
+                <Check className="w-3 h-3 text-[#16A34A]" />
+                <span>Copied</span>
               </>
             ) : (
               <>
-                <Share2 className="w-3 h-3 text-emerald-400" />
-                <span>Share URL</span>
+                <Share2 className="w-3 h-3 text-[#60A5FA]" />
+                <span className="hidden xs:inline sm:inline">Share</span>
               </>
             )}
           </button>

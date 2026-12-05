@@ -681,6 +681,81 @@ app.get("/api/telegram/status", async (_req, res) => {
   });
 });
 
+// Auto-detect real Telegram Chat IDs from recent messages sent to the bot (getUpdates)
+app.post("/api/telegram/detect-chat", async (req, res) => {
+  const liveCfg = await fetchLiveTelegramConfigFromFirestore();
+  const token = (typeof req.body?.botToken === "string" && req.body.botToken.trim())
+    ? req.body.botToken.trim()
+    : liveCfg.botToken;
+
+  if (!token || !TG_TOKEN_REGEX.test(token)) {
+    return res.json({
+      success: false,
+      chats: [],
+      message: "Enter a valid Telegram Bot Token from @BotFather first."
+    });
+  }
+
+  try {
+    const botId = token.split(":")[0];
+    const updatesRes = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=25`);
+    const updatesData: any = await updatesRes.json();
+
+    if (!updatesData.ok) {
+      return res.json({
+        success: false,
+        chats: [],
+        message: updatesData.description || "Could not fetch updates from Telegram. If a webhook is set on this bot, delete it or get your ID from @userinfobot."
+      });
+    }
+
+    const chatMap = new Map<string, { id: string; title: string; username?: string; type: string }>();
+    for (const upd of updatesData.result || []) {
+      const chat =
+        upd?.message?.chat ||
+        upd?.edited_message?.chat ||
+        upd?.channel_post?.chat ||
+        upd?.my_chat_member?.chat ||
+        upd?.callback_query?.message?.chat;
+      if (!chat || chat.id === undefined || chat.id === null) continue;
+      const idStr = String(chat.id);
+      if (idStr === botId) continue;
+      const title =
+        chat.title ||
+        [chat.first_name, chat.last_name].filter(Boolean).join(" ") ||
+        chat.username ||
+        `Chat ${idStr}`;
+      chatMap.set(idStr, {
+        id: idStr,
+        title,
+        username: chat.username || undefined,
+        type: chat.type || "private"
+      });
+    }
+
+    const chats = Array.from(chatMap.values());
+    if (chats.length === 0) {
+      return res.json({
+        success: false,
+        chats: [],
+        message: "No recent chats found. Open your bot in Telegram, press /start (or send 'hi'), then click Auto-Detect Chat ID again."
+      });
+    }
+
+    res.json({
+      success: true,
+      chats,
+      message: `Found ${chats.length} chat(s). Chat ID selected automatically — click Save All Changes & Test!`
+    });
+  } catch (err: any) {
+    res.json({
+      success: false,
+      chats: [],
+      message: err?.message || "Network error while detecting Telegram Chat ID."
+    });
+  }
+});
+
 
 app.patch("/api/orders/:id/status", (req, res) => {
   const { id } = req.params;

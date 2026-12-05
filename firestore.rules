@@ -65,6 +65,11 @@ service cloud.firestore {
     match /consultations/{sessionId}/{document=**} {
       allow read, write: if true;
     }
+
+    // Admin Staff & RBAC Permissions
+    match /staff/{staffId} {
+      allow read, write: if true;
+    }
   }
 }
 

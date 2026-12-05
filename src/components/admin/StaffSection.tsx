@@ -85,7 +85,8 @@ export const StaffSection: React.FC<StaffSectionProps> = ({
   const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim() || !formEmail.trim()) {
-      alert('Please fill in both name and email.');
+      setNotification('Please fill in both name and email.');
+      setTimeout(() => setNotification(null), 3000);
       return;
     }
 
@@ -119,7 +120,8 @@ export const StaffSection: React.FC<StaffSectionProps> = ({
       onStaffUpdated();
       setTimeout(() => setNotification(null), 3000);
     } else {
-      alert('Failed to save staff record to Firestore.');
+      setNotification('Failed to save staff record to Firebase Firestore. Check your connection and retry.');
+      setTimeout(() => setNotification(null), 4000);
     }
     setIsSubmitting(false);
   };
@@ -248,7 +250,13 @@ export const StaffSection: React.FC<StaffSectionProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-900/30 text-slate-200">
-                {staffMembers.map((staff) => {
+                {staffMembers.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-xs text-slate-400">
+                      No staff members saved in Firebase yet. Click <strong>Add Staff Member</strong> to create your first live record.
+                    </td>
+                  </tr>
+                ) : staffMembers.map((staff) => {
                   const roleConfig = ROLE_PERMISSIONS[staff.role] || ROLE_PERMISSIONS['Super Admin'];
                   return (
                     <tr key={staff.id} className="hover:bg-emerald-950/20">

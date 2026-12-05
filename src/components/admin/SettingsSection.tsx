@@ -37,10 +37,11 @@ import {
   saveStoreSettingsToFirestore,
   getAuditLogsFromFirestore,
   logAdminActivity,
+  listenToAuditLogsFromFirestore,
   seedInitialFirestoreData,
   normalizeAdminSlug
 } from '../../lib/firestoreService';
-import { testTelegramBotConfig, verifyTelegramBotToken } from '../../lib/telegramService';
+import { detectTelegramChatIds, TelegramDetectedChat, testTelegramBotConfig, verifyTelegramBotToken } from '../../lib/telegramService';
 import { generateBase32Secret, buildOtpAuthUri, verifyTotpCode } from '../../utils/totp';
 import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
@@ -168,6 +169,8 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
 
   // Telegram Test State
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
+  const [isDetectingChat, setIsDetectingChat] = useState(false);
+  const [detectedChats, setDetectedChats] = useState<TelegramDetectedChat[]>([]);
   const [telegramStatus, setTelegramStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Database Seed State
@@ -179,7 +182,12 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
 
   useEffect(() => {
-    loadLogs();
+    setIsLoadingLogs(true);
+    const unsub = listenToAuditLogsFromFirestore((liveLogs) => {
+      setAuditLogs(liveLogs);
+      setIsLoadingLogs(false);
+    });
+    return () => unsub();
   }, []);
 
   const loadLogs = async () => {
@@ -550,6 +558,21 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       });
     }
     setIsVerifyingBot(false);
+  };
+
+  // Auto-detect real Telegram Chat ID from recent /start messages sent to the bot
+  const handleDetectTelegramChat = async () => {
+    setIsDetectingChat(true);
+    setTelegramStatus(null);
+    const res = await detectTelegramChatIds(telegramBotToken.trim() || undefined);
+    setDetectedChats(res.chats);
+    if (res.success && res.chats.length > 0) {
+      setTelegramChatId(res.chats[0].id);
+      setTelegramStatus({ ok: true, text: res.message });
+    } else {
+      setTelegramStatus({ ok: false, text: res.message });
+    }
+    setIsDetectingChat(false);
   };
 
   // Real Telegram dispatch test via server proxy
@@ -1208,6 +1231,15 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             </button>
             <button
               type="button"
+              onClick={handleDetectTelegramChat}
+              disabled={isDetectingChat}
+              className="px-3.5 py-2 rounded-xl bg-[#03261a] hover:bg-[#053625] text-emerald-300 border border-emerald-700/60 font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isDetectingChat ? 'animate-spin' : ''}`} />
+              <span>{isDetectingChat ? 'Detecting Chat ID...' : 'Auto-Detect Chat ID'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handleTestTelegram}
               disabled={isTestingTelegram}
               className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
@@ -1216,6 +1248,37 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               <span>{isTestingTelegram ? 'Sending Test Alert...' : 'Send Test Order to Telegram'}</span>
             </button>
           </div>
+
+          {telegramBotToken.includes(':') && telegramChatId.trim() === telegramBotToken.trim().split(':')[0] && (
+            <div className="p-3 rounded-xl border bg-rose-950/80 border-rose-500/50 text-rose-300 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                You entered the <strong>bot&apos;s own ID</strong> ({telegramChatId.trim()}) as the Chat ID. Telegram does not allow a bot to message itself. Open your bot in Telegram, press <strong>/start</strong>, then click <strong>Auto-Detect Chat ID</strong> (or get your personal ID from <strong>@userinfobot</strong>) and save.
+              </span>
+            </div>
+          )}
+
+          {detectedChats.length > 0 && (
+            <div className="p-3 rounded-xl border border-slate-700 bg-[#01140e] space-y-2 text-xs">
+              <div className="font-semibold text-white">Detected Telegram Chats (click to select):</div>
+              <div className="flex flex-wrap gap-2">
+                {detectedChats.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setTelegramChatId(c.id)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-mono cursor-pointer ${
+                      telegramChatId.trim() === c.id
+                        ? 'bg-[#2563EB] text-white border-[#2563EB] font-bold'
+                        : 'bg-[#03261a] text-slate-200 border-slate-700'
+                    }`}
+                  >
+                    {c.title} {c.username ? `(@${c.username})` : ''} • {c.id} [{c.type}]
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {telegramStatus && (
             <div

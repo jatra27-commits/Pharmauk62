@@ -37,19 +37,19 @@ export const FAQSection: React.FC = () => {
   };
 
   return (
-    <section className="py-12 bg-[#01140e] border-t border-emerald-800/30">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+    <section className="py-10 sm:py-12 bg-[#101827] border-t border-slate-800">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 sm:space-y-12">
         
         {/* FAQs Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-700/40 text-emerald-300 text-xs font-semibold">
-            <HelpCircle className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#172339] border border-[#60A5FA]/30 text-[#60A5FA] text-xs font-semibold">
+            <HelpCircle className="w-3.5 h-3.5 text-[#60A5FA]" />
             <span>Common Questions</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-bold font-serif-heading text-white">
             Frequently Asked Questions
           </h2>
-          <p className="text-xs sm:text-sm text-emerald-400/80">
+          <p className="text-xs sm:text-sm text-slate-400">
             Clear information about discrete UK shipping, payments, and prescription-free dispensing.
           </p>
         </div>
@@ -57,7 +57,7 @@ export const FAQSection: React.FC = () => {
         {/* Accordion FAQ Items (Live Firebase Data) */}
         <div className="space-y-3">
           {faqs.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-[#021811] border border-emerald-800/40 text-center text-xs text-emerald-400/75">
+            <div className="p-8 rounded-2xl bg-[#172339] border border-slate-800 text-center text-xs text-slate-400">
               No FAQs published yet. Contact our support team on WhatsApp or Telegram for assistance.
             </div>
           ) : faqs.map((faq, index) => {
@@ -67,8 +67,8 @@ export const FAQSection: React.FC = () => {
                 key={faq.id || index}
                 className={`border rounded-2xl transition-all overflow-hidden ${
                   isOpen 
-                    ? 'bg-[#031d14] border-emerald-500/60 shadow-lg' 
-                    : 'bg-[#021811] border-emerald-800/40 hover:border-emerald-700'
+                    ? 'bg-[#172339] border-[#60A5FA]/60 shadow-lg' 
+                    : 'bg-[#141f33] border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <button
@@ -79,14 +79,14 @@ export const FAQSection: React.FC = () => {
                     {faq.question}
                   </span>
                   <div className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
-                    isOpen ? 'bg-emerald-500 text-emerald-950' : 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                    isOpen ? 'bg-[#2563EB] text-white' : 'bg-[#101827] text-[#60A5FA] border border-slate-700'
                   }`}>
                     {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </div>
                 </button>
 
                 {isOpen && (
-                  <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-emerald-300/90 leading-relaxed border-t border-emerald-800/30">
+                  <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-slate-700/70">
                     {faq.answer}
                   </div>
                 )}
@@ -96,31 +96,31 @@ export const FAQSection: React.FC = () => {
         </div>
 
         {/* Instant Pharmacist Help & WhatsApp Direct Card */}
-        <div className="bg-[#031d14] border border-emerald-500/50 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col md:flex-row items-center justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#25D366]/20 border border-[#25D366]/40 flex items-center justify-center text-[#25D366] shrink-0">
-              <MessageCircle className="w-6 h-6" />
+        <div className="bg-[#172339] border border-slate-700/80 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+          <div className="flex items-start gap-3.5 sm:gap-4">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#16A34A]/15 border border-[#16A34A]/40 flex items-center justify-center text-[#4ade80] shrink-0">
+              <MessageCircle className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base sm:text-lg font-bold text-white">
                   Have Questions or Prefer Ordering Directly?
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#16A34A]/20 text-[#4ade80] border border-[#16A34A]/40 font-semibold">
                   Online
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-emerald-300/80 mt-1">
-                Reach our on-duty UK dispensary team on WhatsApp at <strong className="text-white font-mono">07877 180391</strong> or Telegram <strong className="text-cyan-300 font-mono">@bossofbenzoo</strong>. We confirm stock, handle custom orders, and verify Bank Transfer/Crypto payments in real time.
+              <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                Reach our on-duty UK dispensary team on WhatsApp at <strong className="text-white font-mono">07877 180391</strong> or Telegram <strong className="text-[#60A5FA] font-mono">@bossofbenzoo</strong>. We confirm stock, handle custom orders, and verify Bank Transfer/Crypto payments in real time.
               </p>
             </div>
           </div>
-          <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full md:w-auto shrink-0">
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto shrink-0">
             <a
               href="https://wa.me/message/DCDJEBZXRXSHJ1"
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#16A34A] hover:bg-green-500 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 text-white" />
               <span>WhatsApp: 07877 180391</span>
@@ -129,28 +129,28 @@ export const FAQSection: React.FC = () => {
               href="https://t.me/bossofbenzoo"
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#0088cc]/20 hover:bg-[#0088cc]/30 border border-[#0088cc]/50 text-cyan-200 hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#2563EB]/20 hover:bg-[#2563EB]/30 border border-[#60A5FA]/40 text-[#60A5FA] hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Send className="w-4 h-4 text-[#0088cc]" />
+              <Send className="w-4 h-4 text-[#60A5FA]" />
               <span>Telegram: @bossofbenzoo</span>
             </a>
             <a
               href="tel:07877180391"
-              className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-[#021811] hover:bg-[#05261c] border border-emerald-700/60 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-[#101827] hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
-              <Phone className="w-3.5 h-3.5 text-emerald-400" />
+              <Phone className="w-3.5 h-3.5 text-[#60A5FA]" />
               <span>Call</span>
             </a>
           </div>
         </div>
 
         {/* Newsletter / Instant 15% Discount Incentive */}
-        <div className="bg-gradient-to-br from-[#04261a] to-[#021811] border border-emerald-600/50 rounded-2xl p-6 sm:p-8 text-center space-y-4 relative overflow-hidden shadow-2xl">
+        <div className="bg-gradient-to-br from-[#1b2b4a] to-[#172339] border border-[#60A5FA]/30 rounded-2xl p-6 sm:p-8 text-center space-y-4 relative overflow-hidden shadow-2xl">
           <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
-            <Gift className="w-48 h-48 text-emerald-400" />
+            <Gift className="w-48 h-48 text-[#60A5FA]" />
           </div>
 
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-[#2563EB]/20 border border-[#60A5FA]/40 flex items-center justify-center text-[#60A5FA] mx-auto">
             <Gift className="w-6 h-6 text-amber-400" />
           </div>
 
@@ -158,19 +158,19 @@ export const FAQSection: React.FC = () => {
             <h3 className="text-xl sm:text-2xl font-bold font-serif-heading text-white">
               Get £10 Off Your First Order
             </h3>
-            <p className="text-xs sm:text-sm text-emerald-300/80">
+            <p className="text-xs sm:text-sm text-slate-300">
               Join our discrete patient newsletter for private flash deals, refill alerts, and priority restock notifications.
             </p>
           </div>
 
           {subscribed ? (
-            <div className="p-4 rounded-xl bg-emerald-950 border border-emerald-500/60 max-w-md mx-auto space-y-2">
-              <div className="flex items-center justify-center gap-2 text-emerald-300 font-bold text-sm">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <div className="p-4 rounded-xl bg-[#101827] border border-[#16A34A]/60 max-w-md mx-auto space-y-2">
+              <div className="flex items-center justify-center gap-2 text-[#4ade80] font-bold text-sm">
+                <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
                 <span>You're Subscribed!</span>
               </div>
-              <p className="text-xs text-emerald-400/80">
-                Use code <span className="font-mono font-extrabold text-amber-300 bg-[#01140e] px-2 py-1 rounded border border-amber-400/40">WELCOME15</span> at checkout for 15% off!
+              <p className="text-xs text-slate-300">
+                Use code <span className="font-mono font-extrabold text-amber-300 bg-[#172339] px-2 py-1 rounded border border-amber-400/40">WELCOME15</span> at checkout for 15% off!
               </p>
             </div>
           ) : (
@@ -182,20 +182,20 @@ export const FAQSection: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email address..."
-                  className="w-full bg-[#021811] border border-emerald-700/60 rounded-xl pl-9 pr-4 py-2.5 text-xs text-white placeholder-emerald-700 focus:outline-none focus:border-emerald-400"
+                  className="w-full bg-[#101827] border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#60A5FA]"
                 />
-                <Mail className="w-4 h-4 text-emerald-500 absolute left-3 top-3" />
+                <Mail className="w-4 h-4 text-[#60A5FA] absolute left-3 top-3" />
               </div>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 text-white font-bold text-xs shadow-lg transition-colors cursor-pointer shrink-0"
+                className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white font-bold text-xs shadow-lg transition-colors cursor-pointer shrink-0"
               >
                 Claim 15% Off
               </button>
             </form>
           )}
 
-          <p className="text-[10px] text-emerald-500/70">
+          <p className="text-[10px] text-slate-400">
             🔒 We respect your privacy. Zero spam, unsubscribe with one click anytime.
           </p>
         </div>
