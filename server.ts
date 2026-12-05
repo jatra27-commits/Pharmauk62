@@ -5,6 +5,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import { REST_EASY_PRODUCTS } from "./src/data/medicineCatalog";
 import { generateSitemapXML } from "./src/utils/sitemapGenerator";
+import fs from "fs";
 
 dotenv.config();
 
@@ -42,24 +43,109 @@ function escapeTgHtml(text: string | number | undefined | null): string {
     .replace(/>/g, '&gt;');
 }
 
-function getResolvedTelegramChatId(token: string): string {
-  const botId = token ? token.split(":")[0] : "";
-  const envChatId = process.env.TELEGRAM_CHAT_ID?.trim();
-  // If the envChatId is identical to the bot's own ID or empty, use the actual recipient chat ID
-  if (!envChatId || envChatId === botId || envChatId === "8877425400") {
-    return "8473581350";
-  }
-  return envChatId;
+interface LiveTelegramConfig {
+  botToken: string;
+  chatId: string;
+  botUsername: string;
+  headerText: string;
+  notifyOnNewOrder: boolean;
 }
 
-// Telegram Bot Order Notification Service
-async function sendTelegramOrderNotification(order: any) {
-  const token = process.env.TELEGRAM_BOT_TOKEN || "8877425400:AAFkAuZF1J5MKLUqggi4ibCvch07Q86QWDc";
-  const chatId = getResolvedTelegramChatId(token);
+const TG_TOKEN_REGEX = /^\d{5,15}:[A-Za-z0-9_-]{20,60}$/;
+const TG_CHAT_ID_REGEX = /^-?\d{5,20}$|^@[A-Za-z0-9_]{5,32}$/;
+
+function getFirebaseProjectConfig(): { projectId: string; databaseId: string } {
+  try {
+    const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      return {
+        projectId: String(parsed.projectId || "").trim(),
+        databaseId: String(parsed.firestoreDatabaseId || "").trim() || "(default)"
+      };
+    }
+  } catch {
+    // Ignore config read issues and fall back to env vars
+  }
+  return {
+    projectId: String(process.env.FIREBASE_PROJECT_ID || "").trim(),
+    databaseId: String(process.env.FIREBASE_DATABASE_ID || "").trim() || "(default)"
+  };
+}
+
+/** Read live Telegram bot settings stored by the Admin Panel in Firebase Firestore */
+async function fetchLiveTelegramConfigFromFirestore(): Promise<LiveTelegramConfig> {
+  const envToken = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  const envChatId = (process.env.TELEGRAM_CHAT_ID || "").trim();
+
+  const fallback: LiveTelegramConfig = {
+    botToken: envToken,
+    chatId: envChatId,
+    botUsername: "",
+    headerText: "NEW UK PHARMACY ORDER RECEIVED",
+    notifyOnNewOrder: true
+  };
+
+  try {
+    const { projectId, databaseId } = getFirebaseProjectConfig();
+    if (!projectId) return fallback;
+
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/settings/store_config`;
+    const res = await fetch(url, { method: "GET" });
+    if (!res.ok) return fallback;
+
+    const data: any = await res.json();
+    const fields = data?.fields || {};
+
+    const fsToken = String(fields.telegramBotToken?.stringValue || "").trim();
+    const fsChatId = String(fields.telegramChatId?.stringValue || "").trim();
+    const fsUsername = String(fields.telegramBotUsername?.stringValue || "").trim();
+    const fsHeader = String(fields.telegramHeaderText?.stringValue || "").trim();
+    const fsNotify = fields.notifyOnNewOrder?.booleanValue;
+
+    return {
+      botToken: fsToken || envToken,
+      chatId: fsChatId || envChatId,
+      botUsername: fsUsername,
+      headerText: fsHeader || fallback.headerText,
+      notifyOnNewOrder: typeof fsNotify === "boolean" ? fsNotify : true
+    };
+  } catch (err: any) {
+    console.warn("[Telegram] Firestore config read fallback:", err?.message || err);
+    return fallback;
+  }
+}
+
+// Telegram Bot Order Notification Service (reads live config from Firebase Admin settings)
+async function sendTelegramOrderNotification(
+  order: any,
+  override?: { botToken?: string; chatId?: string; headerText?: string; forceSend?: boolean }
+) {
+  const liveCfg = await fetchLiveTelegramConfigFromFirestore();
+
+  if (!override?.forceSend && liveCfg.notifyOnNewOrder === false) {
+    return { success: false, reason: "DISABLED_IN_SETTINGS", details: "Telegram order notifications are turned OFF in Admin Settings." };
+  }
+
+  const token = (override?.botToken ?? liveCfg.botToken).trim();
+  const chatId = (override?.chatId ?? liveCfg.chatId).trim();
+  const headerText = (override?.headerText ?? liveCfg.headerText).trim() || "NEW UK PHARMACY ORDER RECEIVED";
 
   if (!token || !chatId) {
-    console.warn("[Telegram] Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID");
-    return { success: false, reason: "Missing credentials" };
+    return { success: false, reason: "MISSING_CREDENTIALS", details: "Configure Telegram Bot Token and Chat ID in Admin Settings." };
+  }
+
+  if (!TG_TOKEN_REGEX.test(token)) {
+    return { success: false, reason: "INVALID_TOKEN", details: "Telegram Bot Token format is invalid." };
+  }
+
+  if (!TG_CHAT_ID_REGEX.test(chatId)) {
+    return { success: false, reason: "INVALID_CHAT_ID", details: "Telegram Chat ID must be numeric (e.g. 123456789 or -100...) or @channel_username." };
+  }
+
+  const botId = token.split(":")[0];
+  if (chatId === botId) {
+    return { success: false, reason: "INVALID_CHAT_ID", details: "Chat ID cannot be the bot's own ID. Use your personal user ID or group/channel ID." };
   }
 
   try {
@@ -76,7 +162,7 @@ async function sendTelegramOrderNotification(order: any) {
       .replace(/_/g, " ")
       .toUpperCase());
 
-    const message = `🚨 <b>NEW UK PHARMACY ORDER RECEIVED</b> 🚨\n` +
+    const message = `🚨 <b>${escapeTgHtml(headerText)}</b> 🚨\n` +
       `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
       `🆔 <b>Order ID:</b> <code>${escapeTgHtml(order.id)}</code>\n` +
       `📅 <b>Date:</b> ${escapeTgHtml(order.date || new Date().toLocaleDateString('en-GB'))}\n` +
@@ -87,7 +173,7 @@ async function sendTelegramOrderNotification(order: any) {
       `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
       `👤 <b>PATIENT / CUSTOMER DETAILS:</b>\n` +
       `• <b>Name:</b> ${escapeTgHtml(order.customerName || 'N/A')}\n` +
-      `• <b>Email:</b> ${escapeTgHtml(order.email || 'N/A')}\n` +
+      `• <b>Email:</b> ${escapeTgHtml(order.email || 'Not Provided')}\n` +
       `• <b>Phone:</b> ${escapeTgHtml(order.phone || 'N/A')}\n\n` +
       `📍 <b>DELIVERY ADDRESS:</b>\n` +
       `• <b>Address:</b> ${escapeTgHtml(order.deliveryAddress || '')}\n` +
@@ -104,13 +190,12 @@ async function sendTelegramOrderNotification(order: any) {
       `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
       `💰 <b>FINANCIAL BREAKDOWN:</b>\n` +
       `• Subtotal: £${(Number(order.subtotal) || 0).toFixed(2)}\n` +
-      (Number(order.discount) > 0 ? `• Coupon Discount: -£${(Number(order.discount) || 0).toFixed(2)}\n` : ``) +
-      (Number(order.loyaltyDiscount) > 0 ? `• Loyalty Discount: -£${(Number(order.loyaltyDiscount) || 0).toFixed(2)}\n` : ``) +
-      (Number(order.autoRefillDiscount) > 0 ? `• Auto-Refill Discount: -£${(Number(order.autoRefillDiscount) || 0).toFixed(2)}\n` : ``) +
+      (Number(order.discount) > 0 ? `• Discount: -£${(Number(order.discount) || 0).toFixed(2)}\n` : ``) +
+      (order.couponCode ? `• Coupon Code: <code>${escapeTgHtml(order.couponCode)}</code>\n` : ``) +
       `• Shipping Fee: ${Number(order.shippingFee) === 0 ? 'FREE (£0.00)' : `£${(Number(order.shippingFee) || 12.00).toFixed(2)}`}\n` +
       `💵 <b>TOTAL AMOUNT:</b> <b>£${(Number(order.total) || 0).toFixed(2)}</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-      `🔒 <i>Packaging: 100% Plain Discrete Unbranded Packaging with Royal Mail Tracked 24</i>`;
+      `🔒 <i>100% Plain Discreet Unbranded Packaging • Royal Mail Tracked 24</i>`;
 
     const telegramUrl = `https://api.telegram.org/bot${token}/sendMessage`;
 
@@ -127,11 +212,9 @@ async function sendTelegramOrderNotification(order: any) {
     const resData: any = await res.json();
     if (!resData.ok) {
       if (resData.error_code === 403) {
-        console.warn(`[Telegram Bot 403 Forbidden] Chat ID ${chatId} has not started conversation with the bot or blocked it. Open https://t.me/PureSleep_bot and click /start.`);
-        return { success: false, reason: "403_FORBIDDEN", details: resData.description };
+        return { success: false, reason: "403_FORBIDDEN", details: resData.description || "Start a chat with your bot and click /start first." };
       }
-      
-      // If formatting issue (400), try fallback to plain text
+
       if (resData.error_code === 400) {
         const plainText = message.replace(/<[^>]*>?/gm, '');
         const fallbackRes = await fetch(telegramUrl, {
@@ -144,16 +227,14 @@ async function sendTelegramOrderNotification(order: any) {
         });
         const fallbackData: any = await fallbackRes.json();
         if (!fallbackData.ok) {
-          console.warn("[Telegram Bot Fallback Notice]", fallbackData.description);
           return { success: false, reason: "FALLBACK_FAILED", details: fallbackData.description };
         }
-      } else {
-        console.warn("[Telegram Bot Response]", resData.description);
-        return { success: false, reason: "API_ERROR", details: resData.description };
+        return { success: true, messageId: fallbackData.result?.message_id };
       }
+      return { success: false, reason: "API_ERROR", details: resData.description };
     }
 
-    console.log(`[Telegram Bot] Successfully delivered instant order notification for ${order.id} to chat ${chatId}`);
+    console.log(`[Telegram Bot] Delivered instant order notification for ${order.id}`);
     return { success: true, messageId: resData.result?.message_id };
   } catch (err: any) {
     console.warn("[Telegram Bot Request Notice]", err?.message || err);
@@ -471,22 +552,29 @@ app.post("/api/orders", async (req, res) => {
   }
 });
 
-// Explicit instant notification endpoint
+// Explicit instant notification endpoint (reads live Bot Token & Chat ID from Firebase)
 app.post("/api/telegram/notify-order", async (req, res) => {
   try {
     const orderData = req.body;
-    if (!orderData) {
+    if (!orderData || !orderData.id) {
       return res.status(400).json({ error: "Missing order payload" });
     }
     const result = await sendTelegramOrderNotification(orderData);
-    res.json({ success: result.success, result, message: result.success ? "Telegram notification dispatched." : "Telegram notification could not be delivered." });
+    res.json({
+      success: result.success,
+      reason: result.reason,
+      message: result.success
+        ? "Telegram notification dispatched."
+        : (result.details || "Telegram notification could not be delivered.")
+    });
   } catch (err: any) {
     res.status(500).json({ error: "Failed to send telegram notification", details: err?.message });
   }
 });
 
-// Endpoint to test Telegram Bot connection
+// Endpoint to test Telegram Bot connection (supports optional unsaved botToken/chatId from Admin Panel)
 app.post("/api/telegram/test", async (req, res) => {
+  const { botToken, chatId, headerText } = req.body || {};
   const sampleOrder = {
     id: `TEST-${Math.floor(100000 + Math.random() * 900000)}`,
     date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
@@ -494,14 +582,14 @@ app.post("/api/telegram/test", async (req, res) => {
     status: "Test Notification",
     paymentMethod: "bank_transfer",
     paymentStatus: "Pending Verification",
-    customerName: "Test Patient (Dispensary Demo)",
-    email: "pharmauk50@gmail.com",
-    phone: "07700 900892",
-    deliveryAddress: "10 Downing Street",
+    customerName: "Test Patient (Admin Test)",
+    email: "test@example.co.uk",
+    phone: "07700 900000",
+    deliveryAddress: "10 Example Road",
     city: "London",
     postcode: "SW1A 2AA",
     country: "United Kingdom",
-    deliveryNotes: "This is a real-time test alert from your dispensary portal.",
+    deliveryNotes: "Real-time Telegram Bot test alert from your Admin Panel.",
     shippingMethod: "Royal Mail Tracked 24 Express",
     shippingFee: 0,
     subtotal: 45.00,
@@ -511,38 +599,70 @@ app.post("/api/telegram/test", async (req, res) => {
     total: 45.00,
     items: [
       {
-        product: { name: "Zopiclone 7.5mg (1 Strip / 10 Tablets)" },
-        selectedPack: { label: "1 Strip (10 Tabs)", price: 45.00 },
+        product: { name: "Sample Medication (Test Item)" },
+        selectedPack: { label: "1 Strip (10 Tablets)", price: 45.00 },
         quantity: 1,
         isAutoRefill: false
       }
     ]
   };
 
-  const result = await sendTelegramOrderNotification(sampleOrder);
-  res.json({ 
-    success: result.success, 
-    result,
-    message: result.success 
-      ? "Test alert delivered successfully to Telegram bot!" 
-      : (result.reason === "403_FORBIDDEN" 
-          ? "Telegram 403: Please open https://t.me/PureSleep_bot and click /start first." 
-          : "Could not send test alert to Telegram.")
+  const result = await sendTelegramOrderNotification(sampleOrder, {
+    botToken: typeof botToken === "string" && botToken.trim() ? botToken.trim() : undefined,
+    chatId: typeof chatId === "string" && chatId.trim() ? chatId.trim() : undefined,
+    headerText: typeof headerText === "string" && headerText.trim() ? headerText.trim() : undefined,
+    forceSend: true
+  });
+
+  res.json({
+    success: result.success,
+    reason: result.reason,
+    message: result.success
+      ? "Test order alert delivered successfully to Telegram!"
+      : (result.reason === "403_FORBIDDEN"
+          ? "Telegram 403: Open your bot in Telegram and send /start first (or add it to your group/channel)."
+          : (result.details || "Could not send test alert to Telegram."))
   });
 });
 
-// Telegram status check
-app.get("/api/telegram/status", async (req, res) => {
-  const token = process.env.TELEGRAM_BOT_TOKEN || "8877425400:AAFkAuZF1J5MKLUqggi4ibCvch07Q86QWDc";
-  const chatId = getResolvedTelegramChatId(token);
+// Telegram bot status check (never exposes bot token)
+app.post("/api/telegram/status", async (req, res) => {
+  const liveCfg = await fetchLiveTelegramConfigFromFirestore();
+  const token = (typeof req.body?.botToken === "string" && req.body.botToken.trim())
+    ? req.body.botToken.trim()
+    : liveCfg.botToken;
+  const chatId = (typeof req.body?.chatId === "string" && req.body.chatId.trim())
+    ? req.body.chatId.trim()
+    : liveCfg.chatId;
+
+  if (!token || !TG_TOKEN_REGEX.test(token)) {
+    return res.json({
+      configured: false,
+      chatIdConfigured: Boolean(chatId),
+      error: "No valid Telegram Bot Token configured yet."
+    });
+  }
+
   try {
     const checkRes = await fetch(`https://api.telegram.org/bot${token}/getMe`);
     const checkData: any = await checkRes.json();
+    if (!checkData.ok) {
+      return res.json({
+        configured: false,
+        chatIdConfigured: Boolean(chatId),
+        error: checkData.description || "Invalid bot token"
+      });
+    }
     res.json({
       configured: true,
-      bot: checkData.result || null,
-      chatId,
-      botUrl: checkData.result?.username ? `https://t.me/${checkData.result.username}` : "https://t.me/PureSleep_bot"
+      chatIdConfigured: Boolean(chatId),
+      notifyOnNewOrder: liveCfg.notifyOnNewOrder,
+      bot: {
+        id: checkData.result?.id,
+        first_name: checkData.result?.first_name,
+        username: checkData.result?.username
+      },
+      botUrl: checkData.result?.username ? `https://t.me/${checkData.result.username}` : null
     });
   } catch (err: any) {
     res.json({
@@ -550,6 +670,15 @@ app.get("/api/telegram/status", async (req, res) => {
       error: err?.message
     });
   }
+});
+
+app.get("/api/telegram/status", async (_req, res) => {
+  const liveCfg = await fetchLiveTelegramConfigFromFirestore();
+  res.json({
+    configured: Boolean(liveCfg.botToken && TG_TOKEN_REGEX.test(liveCfg.botToken) && liveCfg.chatId),
+    notifyOnNewOrder: liveCfg.notifyOnNewOrder,
+    botUsername: liveCfg.botUsername || null
+  });
 });
 
 

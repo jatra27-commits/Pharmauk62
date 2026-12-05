@@ -544,60 +544,127 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </p>
             </div>
 
-            {/* Bank Transfer Instructions (ON = direct bank info, OFF = private WhatsApp/Telegram confirmation mode) */}
-            {completedOrder.paymentMethod === 'bank_transfer' && showBankDetails && (
-              <div className="bg-[#111c30] border border-slate-700 rounded-xl p-4 text-left text-xs space-y-2">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="font-bold text-white flex items-center gap-1.5">
-                    <Building className="w-4 h-4 text-cyan-400" />
-                    UK Bank Transfer Details
-                  </span>
-                  <span className="text-[10px] text-amber-300 font-semibold">Faster Payments</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-slate-300">
-                  <div>
-                    <span className="text-[10px] text-slate-400">Bank Name:</span>
-                    <p className="font-semibold text-white">{storeSettings?.bankName || 'Barclays UK'}</p>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400">Account Name:</span>
-                    <p className="font-semibold text-white">{storeSettings?.accountName || 'RE Logistics Ltd'}</p>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400">Sort Code:</span>
-                    <p className="font-mono font-bold text-cyan-300">{storeSettings?.sortCode || '04-00-04'}</p>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400">Account Number:</span>
-                    <p className="font-mono font-bold text-cyan-300">{storeSettings?.accountNumber || '84920194'}</p>
-                  </div>
-                </div>
-                <div className="pt-1 flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800">
-                  <span className="text-[11px] text-slate-300">
-                    Payment Reference: <strong className="text-white font-mono">{completedOrder.id}</strong>
-                  </span>
-                  <button
-                    onClick={() => copyToClipboard(completedOrder.id, 'ref')}
-                    className="text-[10px] bg-slate-800 text-cyan-300 px-2 py-1 rounded flex items-center gap-1 hover:bg-slate-700 cursor-pointer"
-                  >
-                    {copiedField === 'ref' ? <Check className="w-3 h-3 text-cyan-400" /> : <Copy className="w-3 h-3" />}
-                    Copy
-                  </button>
-                </div>
-              </div>
-            )}
+            {/* Bank Transfer Instructions (live from Firebase bankAccounts; no hardcoded fake fallback) */}
+            {completedOrder.paymentMethod === 'bank_transfer' && (() => {
+              const activeBanks = Array.isArray(storeSettings?.bankAccounts) && storeSettings.bankAccounts.length > 0
+                ? [...storeSettings.bankAccounts]
+                    .filter((b) => b.active !== false && (b.bankName || b.accountNumber))
+                    .sort((a, b) => (b.isPrimary ? 1 : 0) - (a.isPrimary ? 1 : 0))
+                : (storeSettings?.bankName || storeSettings?.accountNumber)
+                  ? [{
+                      id: 'legacy-primary',
+                      label: 'Primary UK Account',
+                      bankName: storeSettings?.bankName || '',
+                      accountName: storeSettings?.accountName || '',
+                      sortCode: storeSettings?.sortCode || '',
+                      accountNumber: storeSettings?.accountNumber || '',
+                      active: true,
+                      isPrimary: true
+                    }]
+                  : [];
 
-            {completedOrder.paymentMethod === 'bank_transfer' && !showBankDetails && (
-              <div className="bg-[#111c30] border border-cyan-500/40 rounded-xl p-4 text-left text-xs space-y-2">
-                <div className="flex items-center gap-2 font-bold text-cyan-300">
-                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                  <span>Private Payment Confirmation Mode</span>
+              if (showBankDetails && activeBanks.length > 0) {
+                return (
+                  <div className="bg-[#111c30] border border-slate-700 rounded-xl p-4 text-left text-xs space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <span className="font-bold text-white flex items-center gap-1.5">
+                        <Building className="w-4 h-4 text-cyan-400" />
+                        UK Bank Transfer Details
+                      </span>
+                      <span className="text-[10px] text-amber-300 font-semibold">Faster Payments</span>
+                    </div>
+
+                    <div className="space-y-3">
+                      {activeBanks.map((bank) => (
+                        <div key={bank.id} className="p-3 rounded-lg bg-slate-900/80 border border-slate-800 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-cyan-300 text-[11px]">{bank.label || bank.bankName}</span>
+                            {bank.isPrimary && activeBanks.length > 1 && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
+                                Primary
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-slate-300">
+                            <div>
+                              <span className="text-[10px] text-slate-400">Bank Name:</span>
+                              <p className="font-semibold text-white">{bank.bankName}</p>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-slate-400">Account Name:</span>
+                              <p className="font-semibold text-white">{bank.accountName}</p>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-slate-400">Sort Code:</span>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-mono font-bold text-cyan-300">{bank.sortCode}</p>
+                                <button
+                                  type="button"
+                                  onClick={() => copyToClipboard(bank.sortCode, `sc-${bank.id}`)}
+                                  className="text-slate-400 hover:text-cyan-300 cursor-pointer"
+                                  title="Copy Sort Code"
+                                >
+                                  {copiedField === `sc-${bank.id}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                </button>
+                              </div>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-slate-400">Account Number:</span>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-mono font-bold text-cyan-300">{bank.accountNumber}</p>
+                                <button
+                                  type="button"
+                                  onClick={() => copyToClipboard(bank.accountNumber, `an-${bank.id}`)}
+                                  className="text-slate-400 hover:text-cyan-300 cursor-pointer"
+                                  title="Copy Account Number"
+                                >
+                                  {copiedField === `an-${bank.id}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                </button>
+                              </div>
+                            </div>
+                            {bank.iban && (
+                              <div className="col-span-2">
+                                <span className="text-[10px] text-slate-400">IBAN:</span>
+                                <p className="font-mono text-[11px] text-slate-200 break-all">{bank.iban}</p>
+                              </div>
+                            )}
+                          </div>
+                          {bank.referenceNote && (
+                            <p className="text-[10px] text-slate-400 italic">{bank.referenceNote}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pt-1 flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800">
+                      <span className="text-[11px] text-slate-300">
+                        Payment Reference: <strong className="text-white font-mono">{completedOrder.id}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(completedOrder.id, 'ref')}
+                        className="text-[10px] bg-slate-800 text-cyan-300 px-2 py-1 rounded flex items-center gap-1 hover:bg-slate-700 cursor-pointer"
+                      >
+                        {copiedField === 'ref' ? <Check className="w-3 h-3 text-cyan-400" /> : <Copy className="w-3 h-3" />}
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="bg-[#111c30] border border-cyan-500/40 rounded-xl p-4 text-left text-xs space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-cyan-300">
+                    <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                    <span>Private Payment Confirmation Mode</span>
+                  </div>
+                  <p className="text-slate-300 text-[11px] leading-relaxed">
+                    For enhanced privacy, our live bank transfer details are issued privately per order. Please tap WhatsApp or Telegram below with your order reference <strong className="text-white font-mono">{completedOrder.id}</strong> to receive instant payment instructions.
+                  </p>
                 </div>
-                <p className="text-slate-300 text-[11px] leading-relaxed">
-                  For enhanced privacy, our live bank transfer details are issued privately per order. Please tap WhatsApp or Telegram below with your order reference <strong className="text-white font-mono">{completedOrder.id}</strong> to receive instant payment instructions.
-                </p>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Crypto Transfer Instructions if Selected */}
             {completedOrder.paymentMethod === 'crypto' && (

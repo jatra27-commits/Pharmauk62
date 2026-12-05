@@ -9,7 +9,6 @@ import {
   OrderRecord,
   StoreSettings
 } from './types';
-import { REST_EASY_PRODUCTS } from './data/medicineCatalog';
 import { 
   getProductSEOMetadata, 
   getCategorySEOMetadata, 
@@ -17,14 +16,14 @@ import {
   SEOMetadata 
 } from './utils/seoData';
 import { 
-  seedInitialFirestoreData, 
   saveCartToFirestore, 
   loadCartFromFirestore, 
   getDeviceId,
   listenToProductsFromFirestore,
   getProductsFromFirestore,
   listenToStoreSettingsFromFirestore,
-  DEFAULT_STORE_SETTINGS
+  DEFAULT_STORE_SETTINGS,
+  normalizeAdminSlug
 } from './lib/firestoreService';
 
 // Components
@@ -66,21 +65,27 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price-low' | 'price-high' | 'rating'>('featured');
 
-  // Dynamic Products & Live Store Settings synchronized from Firebase Firestore
-  const [products, setProducts] = useState<MedicineProduct[]>(REST_EASY_PRODUCTS);
+  // Dynamic Products & Live Store Settings synchronized exclusively from Firebase Firestore
+  const [products, setProducts] = useState<MedicineProduct[]>([]);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
-  // Subscribe to real-time Products & Settings in Firestore
+  // Active secret admin URL path controlled from Firebase (settings/store_config.adminSecretSlug)
+  const adminSecretSlug = useMemo(
+    () => normalizeAdminSlug(storeSettings.adminSecretSlug),
+    [storeSettings.adminSecretSlug]
+  );
+
+  // Subscribe to real-time Products & Settings in Firestore (old/deleted items removed immediately)
   useEffect(() => {
     const unsubscribeProducts = listenToProductsFromFirestore((liveProducts) => {
-      if (liveProducts && liveProducts.length > 0) {
-        setProducts(liveProducts);
-      }
+      setProducts(Array.isArray(liveProducts) ? liveProducts : []);
     });
     const unsubscribeSettings = listenToStoreSettingsFromFirestore((liveSettings) => {
       if (liveSettings) {
         setStoreSettings(liveSettings);
       }
+      setSettingsLoaded(true);
     });
     return () => {
       unsubscribeProducts();
@@ -95,10 +100,23 @@ export function App() {
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<OrderRecord | null>(null);
   const [activeTrackingId, setActiveTrackingId] = useState<string>('REM-849201');
 
-  // Parse Initial URL for deep-linking (Medicines, Categories, Tabs, Tracking)
+  // Parse URL for secret Firebase admin path (e.g. domain/safinu3) & storefront deep-linking
   useEffect(() => {
     const handleUrlRouting = () => {
       try {
+        const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '');
+
+        // Match custom secret admin login path from Firebase (e.g. /safinu3)
+        if (cleanPath && cleanPath.toLowerCase() === adminSecretSlug.toLowerCase()) {
+          setActiveTab('admin');
+          return;
+        }
+
+        // If the admin slug was changed in Firebase while sitting on an old path, leave admin view
+        if (settingsLoaded && activeTab === 'admin' && cleanPath.toLowerCase() !== adminSecretSlug.toLowerCase()) {
+          setActiveTab('shop');
+        }
+
         const params = new URLSearchParams(window.location.search);
         const medParam = params.get('med') || params.get('medication') || params.get('product');
         const categoryParam = params.get('category');
@@ -122,11 +140,7 @@ export function App() {
             'Sleep Aids',
             'Anxiety & Calm',
             'Pain Relief',
-            'Nootropics & Focus',
-            'Men\'s Health',
-            'Weight & Wellness',
-            'Digestive & Gut Health',
-            'Allergy & Hayfever'
+            'Nootropics & Focus'
           ].find(c => c.toLowerCase() === categoryParam.toLowerCase()) as ProductCategory | undefined;
 
           if (validCat) {
@@ -134,7 +148,8 @@ export function App() {
             setActiveTab('shop');
           }
         } else if (tabParam) {
-          const validTabs: NavigationTab[] = ['shop', 'home', 'categories', 'triage', 'bnf-checker', 'tracking', 'auto-refill', 'reviews', 'faq', 'support', 'admin'];
+          // Note: 'admin' is intentionally excluded from public ?tab= routing; only /{adminSecretSlug} opens admin
+          const validTabs: NavigationTab[] = ['shop', 'home', 'categories', 'triage', 'bnf-checker', 'tracking', 'auto-refill', 'reviews', 'faq', 'support'];
           if (validTabs.includes(tabParam)) {
             setActiveTab(tabParam);
           }
@@ -152,12 +167,26 @@ export function App() {
     handleUrlRouting();
     window.addEventListener('popstate', handleUrlRouting);
     return () => window.removeEventListener('popstate', handleUrlRouting);
-  }, [products]);
+  }, [products, adminSecretSlug, settingsLoaded]);
 
-  // Synchronize URL query params with state changes without reloading page
+  // Synchronize URL with active state without reloading page
   useEffect(() => {
     try {
-      let newUrl = window.location.pathname;
+      if (activeTab === 'admin') {
+        const expectedPath = `/${adminSecretSlug}`;
+        if (window.location.pathname !== expectedPath || window.location.search !== '') {
+          window.history.replaceState({}, '', expectedPath);
+        }
+        return;
+      }
+
+      // On initial load before Firebase settings arrive, preserve custom pathname so /{slug} isn't wiped
+      const currentCleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '');
+      if (!settingsLoaded && currentCleanPath.length >= 3) {
+        return;
+      }
+
+      let newUrl = '/';
       if (quickViewProduct) {
         newUrl += `?med=${encodeURIComponent(quickViewProduct.id)}`;
       } else if (activeTab === 'shop' || activeTab === 'home' || activeTab === 'categories') {
@@ -168,13 +197,14 @@ export function App() {
         newUrl += `?tab=${encodeURIComponent(activeTab)}`;
       }
 
-      if (window.location.search !== (newUrl.includes('?') ? newUrl.substring(newUrl.indexOf('?')) : '')) {
+      const currentFull = `${window.location.pathname}${window.location.search}`;
+      if (currentFull !== newUrl) {
         window.history.replaceState({}, '', newUrl);
       }
     } catch (e) {
       console.error('Failed to update URL state', e);
     }
-  }, [quickViewProduct, activeTab, selectedCategory]);
+  }, [quickViewProduct, activeTab, selectedCategory, adminSecretSlug, settingsLoaded]);
 
   // Compute Active SEO Metadata
   const currentSEO: SEOMetadata = useMemo(() => {
@@ -187,27 +217,8 @@ export function App() {
     return getTabSEOMetadata(activeTab);
   }, [quickViewProduct, activeTab, selectedCategory]);
 
-  // Initialize Firestore collections only if empty (preserves live Admin Panel edits)
-  useEffect(() => {
-    seedInitialFirestoreData(false).catch(err => {
-      console.warn('Initial Firestore seeding check:', err);
-    });
-  }, []);
-
-  // Cart State (Synchronized with Firestore session, zero localStorage)
-  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
-    const defaultProd = REST_EASY_PRODUCTS[0];
-    const defaultPack = defaultProd.packOptions.find(p => p.popular) || defaultProd.packOptions[1];
-    return [
-      {
-        id: `cart-${defaultProd.id}-${defaultPack.id}`,
-        product: defaultProd,
-        selectedPack: defaultPack,
-        quantity: 1,
-        isAutoRefill: false
-      }
-    ];
-  });
+  // Cart State (starts empty — synced live with Firestore, nothing auto-added)
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
   const [appliedCoupon, setAppliedCoupon] = useState<CouponDiscount | null>(null);
 
@@ -328,6 +339,7 @@ export function App() {
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        products={products}
         cartItems={cartItems}
         cartCount={(cartItems || []).reduce((acc, i) => acc + (i?.quantity || 0), 0)}
         setIsCartOpen={setIsCartOpen}
@@ -365,6 +377,7 @@ export function App() {
 
             {/* Category Grid Section */}
             <CategoryGrid
+              products={products}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
                 setSelectedCategory(cat);
@@ -527,17 +540,24 @@ export function App() {
           </div>
         )}
 
-        {/* Dispensary Staff Admin View */}
+        {/* Dispensary Staff Admin View (Accessible only via /{adminSecretSlug}) */}
         {activeTab === 'admin' && (
           <AdminPortal
             onViewInvoice={(order) => setSelectedInvoiceOrder(order)}
             products={products}
             onProductsUpdated={() => {
               getProductsFromFirestore().then(p => {
-                if (p && p.length > 0) setProducts(p);
+                setProducts(Array.isArray(p) ? p : []);
               });
             }}
-            onBackToStore={() => setActiveTab('shop')}
+            onBackToStore={() => {
+              try {
+                window.history.replaceState({}, '', '/');
+              } catch {
+                // ignore
+              }
+              setActiveTab('shop');
+            }}
           />
         )}
       </main>

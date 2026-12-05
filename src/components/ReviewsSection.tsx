@@ -11,21 +11,19 @@ import {
   Send
 } from 'lucide-react';
 import { VerifiedCustomerReview, ProductCategory } from '../types';
-import { VERIFIED_REVIEWS } from '../data/medicineCatalog';
-import { getReviewsFromFirestore, addReviewToFirestore } from '../lib/firestoreService';
+import { listenToReviewsFromFirestore, addReviewToFirestore } from '../lib/firestoreService';
 
 export const ReviewsSection: React.FC = () => {
-  const [reviews, setReviews] = useState<VerifiedCustomerReview[]>(VERIFIED_REVIEWS);
+  const [reviews, setReviews] = useState<VerifiedCustomerReview[]>([]);
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
 
-  // Load live reviews from Firestore
+  // Subscribe to live reviews in Firebase Firestore (edits & deletes update immediately)
   useEffect(() => {
-    getReviewsFromFirestore().then(data => {
-      if (data && data.length > 0) {
-        setReviews(data);
-      }
+    const unsub = listenToReviewsFromFirestore((data) => {
+      setReviews(Array.isArray(data) ? data : []);
     });
+    return () => unsub();
   }, []);
 
   // New review form state

@@ -215,13 +215,11 @@ export async function getProductsFromFirestore(): Promise<MedicineProduct[]> {
     snap.forEach((d) => {
       list.push(d.data() as MedicineProduct);
     });
-    if (list.length > 0) {
-      return list;
-    }
+    return list;
   } catch (err) {
-    console.warn('[Firebase] Products fetch notice, using default catalog:', err);
+    console.warn('[Firebase] Products fetch notice:', err);
+    return [];
   }
-  return REST_EASY_PRODUCTS;
 }
 
 export function listenToProductsFromFirestore(callback: (products: MedicineProduct[]) => void): () => void {
@@ -231,19 +229,13 @@ export function listenToProductsFromFirestore(callback: (products: MedicineProdu
       snap.forEach((d) => {
         list.push(d.data() as MedicineProduct);
       });
-      if (list.length > 0) {
-        callback(list);
-      } else {
-        callback(REST_EASY_PRODUCTS);
-      }
+      callback(list);
     }, (error) => {
       console.warn('[Firebase] Products listener notice:', error);
-      callback(REST_EASY_PRODUCTS);
     });
     return unsub;
   } catch (err) {
     console.warn('[Firebase] Products snapshot error:', err);
-    callback(REST_EASY_PRODUCTS);
     return () => {};
   }
 }
@@ -545,13 +537,10 @@ export async function getReviewsFromFirestore(): Promise<VerifiedCustomerReview[
     snap.forEach((d) => {
       list.push(d.data() as VerifiedCustomerReview);
     });
-    if (list.length > 0) {
-      return list;
-    }
-    return VERIFIED_REVIEWS;
+    return list;
   } catch (err) {
     console.warn('[Firebase] Reviews load notice:', err);
-    return VERIFIED_REVIEWS;
+    return [];
   }
 }
 
@@ -562,18 +551,13 @@ export function listenToReviewsFromFirestore(callback: (reviews: VerifiedCustome
       snap.forEach((d) => {
         list.push(d.data() as VerifiedCustomerReview);
       });
-      if (list.length > 0) {
-        callback(list);
-      } else {
-        callback(VERIFIED_REVIEWS);
-      }
+      callback(list);
     }, (error) => {
       console.warn('[Firebase] Reviews listener notice:', error);
-      callback(VERIFIED_REVIEWS);
     });
     return unsub;
   } catch (err) {
-    callback(VERIFIED_REVIEWS);
+    console.warn('[Firebase] Reviews snapshot error:', err);
     return () => {};
   }
 }
@@ -601,13 +585,25 @@ export async function getCouponsFromFirestore(): Promise<CouponDiscount[]> {
     snap.forEach((d) => {
       list.push(d.data() as CouponDiscount);
     });
-    if (list.length > 0) {
-      return list;
-    }
+    return list;
   } catch (err) {
     console.warn('[Firebase] Coupons fetch notice:', err);
+    return [];
   }
-  return COUPON_CODES;
+}
+
+export function listenToCouponsFromFirestore(callback: (coupons: CouponDiscount[]) => void): () => void {
+  try {
+    return onSnapshot(collection(db, COUPONS_COLLECTION), (snap) => {
+      const list: CouponDiscount[] = [];
+      snap.forEach((d) => list.push(d.data() as CouponDiscount));
+      callback(list);
+    }, (error) => {
+      console.warn('[Firebase] Coupons listener notice:', error);
+    });
+  } catch {
+    return () => {};
+  }
 }
 
 export async function saveCouponToFirestore(coupon: CouponDiscount): Promise<void> {
@@ -703,13 +699,25 @@ export async function getCategoriesFromFirestore(): Promise<CategoryItem[]> {
     snap.forEach((d) => {
       list.push(d.data() as CategoryItem);
     });
-    if (list.length > 0) {
-      return list;
-    }
+    return list;
   } catch (err) {
     console.warn('[Firebase] Categories fetch notice:', err);
+    return [];
   }
-  return DEFAULT_CATEGORIES;
+}
+
+export function listenToCategoriesFromFirestore(callback: (categories: CategoryItem[]) => void): () => void {
+  try {
+    return onSnapshot(collection(db, CATEGORIES_COLLECTION), (snap) => {
+      const list: CategoryItem[] = [];
+      snap.forEach((d) => list.push(d.data() as CategoryItem));
+      callback(list);
+    }, (error) => {
+      console.warn('[Firebase] Categories listener notice:', error);
+    });
+  } catch {
+    return () => {};
+  }
 }
 
 export async function saveCategoryToFirestore(category: CategoryItem): Promise<boolean> {
@@ -781,13 +789,25 @@ export async function getBannersFromFirestore(): Promise<BannerItem[]> {
     snap.forEach((d) => {
       list.push(d.data() as BannerItem);
     });
-    if (list.length > 0) {
-      return list.sort((a, b) => a.order - b.order);
-    }
+    return list.sort((a, b) => a.order - b.order);
   } catch (err) {
     console.warn('[Firebase] Banners fetch notice:', err);
+    return [];
   }
-  return DEFAULT_BANNERS;
+}
+
+export function listenToBannersFromFirestore(callback: (banners: BannerItem[]) => void): () => void {
+  try {
+    return onSnapshot(collection(db, BANNERS_COLLECTION), (snap) => {
+      const list: BannerItem[] = [];
+      snap.forEach((d) => list.push(d.data() as BannerItem));
+      callback(list.sort((a, b) => a.order - b.order));
+    }, (error) => {
+      console.warn('[Firebase] Banners listener notice:', error);
+    });
+  } catch {
+    return () => {};
+  }
 }
 
 export async function saveBannerToFirestore(banner: BannerItem): Promise<boolean> {
@@ -823,20 +843,25 @@ export async function getFAQsFromFirestore(): Promise<FAQItem[]> {
     snap.forEach((d) => {
       list.push(d.data() as FAQItem);
     });
-    if (list.length > 0) {
-      return list.sort((a, b) => a.order - b.order);
-    }
+    return list.sort((a, b) => a.order - b.order);
   } catch (err) {
     console.warn('[Firebase] FAQs fetch notice:', err);
+    return [];
   }
-  return FREQUENTLY_ASKED_QUESTIONS.map((f, i) => ({
-    id: `faq-${i + 1}`,
-    question: f.question,
-    answer: f.answer,
-    active: true,
-    order: i + 1,
-    category: 'General'
-  }));
+}
+
+export function listenToFAQsFromFirestore(callback: (faqs: FAQItem[]) => void): () => void {
+  try {
+    return onSnapshot(collection(db, FAQS_COLLECTION), (snap) => {
+      const list: FAQItem[] = [];
+      snap.forEach((d) => list.push(d.data() as FAQItem));
+      callback(list.sort((a, b) => a.order - b.order));
+    }, (error) => {
+      console.warn('[Firebase] FAQs listener notice:', error);
+    });
+  } catch {
+    return () => {};
+  }
 }
 
 export async function saveFAQToFirestore(faq: FAQItem): Promise<boolean> {
@@ -914,6 +939,28 @@ export async function deleteSubscriberFromFirestore(id: string): Promise<boolean
 // 12. STORE SETTINGS IN FIRESTORE
 // ─────────────────────────────────────────────────────────────
 
+export const RESERVED_ADMIN_SLUGS = new Set([
+  'api',
+  'assets',
+  'public',
+  'sitemap.xml',
+  'robots.txt',
+  'favicon.ico',
+  'index.html'
+]);
+
+/** Normalize a custom admin login path slug (e.g. "/safinu3/" -> "safinu3") */
+export function normalizeAdminSlug(raw: string | undefined | null): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/[^a-zA-Z0-9_-]/g, '');
+  if (cleaned.length < 3 || cleaned.length > 40 || RESERVED_ADMIN_SLUGS.has(cleaned.toLowerCase())) {
+    return 'safinu3';
+  }
+  return cleaned;
+}
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: "PureSleep UK Pharmacy",
   tagline: "Premier UK Online Pharmacy & Discreet Dispensary",
@@ -927,17 +974,22 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   currency: "GBP (£)",
   freeShippingThreshold: 60.00,
   adminPin: "2026",
+  adminSecretSlug: "safinu3",
   tracked48Fee: 3.99,
-  tracked24Fee: 5.99,
+  tracked24Fee: 12.00,
   specialDeliveryFee: 9.99,
   dispatchCutoffTime: "15:00",
-  bankName: "Barclays Commercial UK",
-  sortCode: "20-45-12",
-  accountNumber: "83921049",
-  accountName: "PureSleep Dispensary Ltd",
+  bankName: "",
+  sortCode: "",
+  accountNumber: "",
+  accountName: "",
+  bankAccounts: [],
   cryptoUsdtTrc20: "TX9zV2aG7KLM90nBx4pQ12837482910kd",
   cryptoBtcAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
-  telegramChatId: "8473581350",
+  telegramBotToken: "",
+  telegramBotUsername: "",
+  telegramChatId: "",
+  telegramHeaderText: "NEW UK PHARMACY ORDER RECEIVED",
   notifyOnNewOrder: true,
   notifyOnLowStock: true,
   twoFactorEnabled: false,
@@ -974,11 +1026,9 @@ export function listenToStoreSettingsFromFirestore(callback: (settings: StoreSet
       }
     }, (error) => {
       console.warn('[Firebase] Settings listener notice:', error);
-      callback(DEFAULT_STORE_SETTINGS);
     });
     return unsub;
-  } catch (err) {
-    callback(DEFAULT_STORE_SETTINGS);
+  } catch {
     return () => {};
   }
 }
@@ -986,10 +1036,12 @@ export function listenToStoreSettingsFromFirestore(callback: (settings: StoreSet
 export async function saveStoreSettingsToFirestore(settings: StoreSettings): Promise<boolean> {
   try {
     const ref = doc(db, SETTINGS_COLLECTION, 'store_config');
+    // Full document write ensures removed bank accounts or cleared fields are removed immediately
     await setDoc(ref, sanitizeForFirestore({
       ...settings,
+      adminSecretSlug: normalizeAdminSlug(settings.adminSecretSlug),
       updatedAt: Date.now()
-    }), { merge: true });
+    }));
     return true;
   } catch (err) {
     console.error('[Firebase] Failed to save settings in Firestore:', err);

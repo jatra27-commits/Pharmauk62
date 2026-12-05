@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ChevronDown, 
   ChevronUp, 
@@ -13,13 +13,21 @@ import {
   Phone,
   Send
 } from 'lucide-react';
-import { FREQUENTLY_ASKED_QUESTIONS } from '../data/medicineCatalog';
-import { addSubscriberToFirestore } from '../lib/firestoreService';
+import { FAQItem } from '../types';
+import { addSubscriberToFirestore, listenToFAQsFromFirestore } from '../lib/firestoreService';
 
 export const FAQSection: React.FC = () => {
+  const [faqs, setFaqs] = useState<FAQItem[]>([]);
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+
+  useEffect(() => {
+    const unsub = listenToFAQsFromFirestore((liveFaqs) => {
+      setFaqs((Array.isArray(liveFaqs) ? liveFaqs : []).filter((f) => f.active !== false));
+    });
+    return () => unsub();
+  }, []);
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,13 +54,17 @@ export const FAQSection: React.FC = () => {
           </p>
         </div>
 
-        {/* Accordion FAQ Items */}
+        {/* Accordion FAQ Items (Live Firebase Data) */}
         <div className="space-y-3">
-          {FREQUENTLY_ASKED_QUESTIONS.map((faq, index) => {
+          {faqs.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[#021811] border border-emerald-800/40 text-center text-xs text-emerald-400/75">
+              No FAQs published yet. Contact our support team on WhatsApp or Telegram for assistance.
+            </div>
+          ) : faqs.map((faq, index) => {
             const isOpen = openIndex === index;
             return (
               <div
-                key={index}
+                key={faq.id || index}
                 className={`border rounded-2xl transition-all overflow-hidden ${
                   isOpen 
                     ? 'bg-[#031d14] border-emerald-500/60 shadow-lg' 

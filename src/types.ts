@@ -300,6 +300,19 @@ export interface SubscriberRecord {
   source?: string;
 }
 
+export interface BankAccountInfo {
+  id: string;
+  label?: string;
+  bankName: string;
+  accountName: string;
+  sortCode: string;
+  accountNumber: string;
+  iban?: string;
+  referenceNote?: string;
+  active: boolean;
+  isPrimary?: boolean;
+}
+
 export interface StoreSettings {
   storeName: string;
   tagline?: string;
@@ -315,6 +328,8 @@ export interface StoreSettings {
   currency?: string;
   freeShippingThreshold: number;
   adminPin: string;
+  /** Custom secret URL path stored in Firebase (e.g. "safinu3" -> domain/safinu3) */
+  adminSecretSlug?: string;
   tracked48Fee?: number;
   shippingTracked48Fee?: number;
   tracked24Fee?: number;
@@ -326,11 +341,17 @@ export interface StoreSettings {
   sortCode?: string;
   accountNumber?: string;
   accountName?: string;
+  /** Multiple bank accounts managed live in Firebase Firestore */
+  bankAccounts?: BankAccountInfo[];
   cryptoUsdtTrc20?: string;
   cryptoUsdtWallet?: string;
   cryptoBtcAddress?: string;
   cryptoBtcWallet?: string;
+  /** Telegram Bot order notification config managed live from Admin Panel / Firebase */
+  telegramBotToken?: string;
+  telegramBotUsername?: string;
   telegramChatId?: string;
+  telegramHeaderText?: string;
   notifyOnNewOrder?: boolean;
   notifyOnLowStock?: boolean;
   // Google Authenticator 2FA

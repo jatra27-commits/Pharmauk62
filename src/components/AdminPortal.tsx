@@ -215,8 +215,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const fetchAllAdminData = async () => {
     setIsMasterLoading(true);
     try {
-      await seedInitialFirestoreData(false);
-
       const [
         ordersData,
         productsData,
@@ -244,7 +242,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       ]);
 
       setOrders(ordersData);
-      if (productsData && productsData.length > 0) setProducts(productsData);
+      setProducts(Array.isArray(productsData) ? productsData : []);
       setCategories(categoriesData);
       setCoupons(couponsData);
       setSubscriptions(subsData);

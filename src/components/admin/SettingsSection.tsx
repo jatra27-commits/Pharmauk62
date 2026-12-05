@@ -22,16 +22,25 @@ import {
   Copy,
   Check,
   Code2,
-  KeyRound
+  KeyRound,
+  Plus,
+  Trash2,
+  Edit3,
+  Eye,
+  Building,
+  Link2,
+  Star
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { StoreSettings, AuditLogEntry } from '../../types';
+import { StoreSettings, AuditLogEntry, BankAccountInfo } from '../../types';
 import {
   saveStoreSettingsToFirestore,
   getAuditLogsFromFirestore,
   logAdminActivity,
-  seedInitialFirestoreData
+  seedInitialFirestoreData,
+  normalizeAdminSlug
 } from '../../lib/firestoreService';
+import { testTelegramBotConfig, verifyTelegramBotToken } from '../../lib/telegramService';
 import { generateBase32Secret, buildOtpAuthUri, verifyTotpCode } from '../../utils/totp';
 import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
@@ -64,13 +73,55 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   const [shippingSpecialDeliveryFee, setShippingSpecialDeliveryFee] = useState<number>(settings.shippingSpecialDeliveryFee ?? 8.99);
   const [freeShippingThreshold, setFreeShippingThreshold] = useState<number>(settings.freeShippingThreshold ?? 40.0);
 
-  // Payment settings
-  const [bankName, setBankName] = useState(settings.bankName || 'Barclays UK Commercial');
-  const [accountName, setAccountName] = useState(settings.accountName || 'PURE SLEEP DISPENSARY LTD');
-  const [sortCode, setSortCode] = useState(settings.sortCode || '20-45-78');
-  const [accountNumber, setAccountNumber] = useState(settings.accountNumber || '83920184');
-  const [cryptoUsdtWallet, setCryptoUsdtWallet] = useState(settings.cryptoUsdtWallet || 'TYZ9xL7p89kQW3m2VBNm71xK8fLq9J');
-  const [cryptoBtcWallet, setCryptoBtcWallet] = useState(settings.cryptoBtcWallet || 'bc1q9pxm2k89vwl7zqp08m3xl09n71v');
+  // Payment settings & Multi-Bank Accounts (live Firebase list)
+  const buildInitialBankAccounts = (s: StoreSettings): BankAccountInfo[] => {
+    if (Array.isArray(s.bankAccounts) && s.bankAccounts.length > 0) {
+      return s.bankAccounts;
+    }
+    if (s.bankName || s.accountNumber || s.sortCode || s.accountName) {
+      return [
+        {
+          id: 'bank-primary-1',
+          label: 'Primary UK Account',
+          bankName: s.bankName || '',
+          accountName: s.accountName || '',
+          sortCode: s.sortCode || '',
+          accountNumber: s.accountNumber || '',
+          active: true,
+          isPrimary: true
+        }
+      ];
+    }
+    return [];
+  };
+
+  const [bankAccounts, setBankAccounts] = useState<BankAccountInfo[]>(() => buildInitialBankAccounts(settings));
+  const [editingBankId, setEditingBankId] = useState<string | null>(null);
+  const [showBankForm, setShowBankForm] = useState(false);
+  const [bankLabelInput, setBankLabelInput] = useState('');
+  const [bankNameInput, setBankNameInput] = useState('');
+  const [accountNameInput, setAccountNameInput] = useState('');
+  const [sortCodeInput, setSortCodeInput] = useState('');
+  const [accountNumberInput, setAccountNumberInput] = useState('');
+  const [ibanInput, setIbanInput] = useState('');
+  const [referenceNoteInput, setReferenceNoteInput] = useState('');
+  const [bankActiveInput, setBankActiveInput] = useState(true);
+  const [bankPrimaryInput, setBankPrimaryInput] = useState(true);
+  const [bankStatusMsg, setBankStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [cryptoUsdtWallet, setCryptoUsdtWallet] = useState(settings.cryptoUsdtWallet || settings.cryptoUsdtTrc20 || '');
+  const [cryptoBtcWallet, setCryptoBtcWallet] = useState(settings.cryptoBtcWallet || settings.cryptoBtcAddress || '');
+
+  // Telegram Bot Auto-Order Notification Controls (live Firebase)
+  const [notifyOnNewOrder, setNotifyOnNewOrder] = useState(settings.notifyOnNewOrder !== false);
+  const [telegramBotToken, setTelegramBotToken] = useState(settings.telegramBotToken || '');
+  const [showBotToken, setShowBotToken] = useState(false);
+  const [telegramChatId, setTelegramChatId] = useState(settings.telegramChatId || '');
+  const [telegramBotUsername, setTelegramBotUsername] = useState(settings.telegramBotUsername || '');
+  const [telegramHeaderText, setTelegramHeaderText] = useState(
+    settings.telegramHeaderText || 'NEW UK PHARMACY ORDER RECEIVED'
+  );
+  const [isVerifyingBot, setIsVerifyingBot] = useState(false);
 
   // Delivery terms
   const [deliveryTermsText, setDeliveryTermsText] = useState(
@@ -93,6 +144,10 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   const [showAppsScript, setShowAppsScript] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
 
+  // Custom Secret Admin Login URL Slug (e.g. domain/safinu3)
+  const [adminSecretSlug, setAdminSecretSlug] = useState(normalizeAdminSlug(settings.adminSecretSlug));
+  const [copiedAdminUrl, setCopiedAdminUrl] = useState(false);
+
   // Security PIN & Google Authenticator (2FA)
   const [currentPin, setCurrentPin] = useState(settings.adminPin || '2026');
   const [newPin, setNewPin] = useState('');
@@ -113,7 +168,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
 
   // Telegram Test State
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
-  const [telegramStatus, setTelegramStatus] = useState<string | null>(null);
+  const [telegramStatus, setTelegramStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Database Seed State
   const [isSeeding, setIsSeeding] = useState(false);
@@ -219,6 +274,131 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
     setIsTestingSheets(false);
   };
 
+  // Helper to persist bank account list immediately to Firebase (removes old data, shows new live)
+  const persistBankAccountsNow = async (nextList: BankAccountInfo[], actionLabel: string) => {
+    const primary = nextList.find((b) => b.isPrimary && b.active) || nextList.find((b) => b.active) || nextList[0];
+    const updated: StoreSettings = {
+      ...settings,
+      bankAccounts: nextList,
+      bankName: primary ? primary.bankName : '',
+      accountName: primary ? primary.accountName : '',
+      sortCode: primary ? primary.sortCode : '',
+      accountNumber: primary ? primary.accountNumber : ''
+    };
+    const ok = await saveStoreSettingsToFirestore(updated);
+    if (ok) {
+      setBankAccounts(nextList);
+      onSettingsUpdated(updated);
+      setBankStatusMsg({ ok: true, text: `${actionLabel} — synced live to Firebase & Checkout.` });
+      await logAdminActivity(actionLabel, 'Settings', 'Bank Accounts');
+      loadLogs();
+    } else {
+      setBankStatusMsg({ ok: false, text: 'Failed to save bank account to Firebase.' });
+    }
+  };
+
+  const resetBankForm = () => {
+    setEditingBankId(null);
+    setBankLabelInput('');
+    setBankNameInput('');
+    setAccountNameInput('');
+    setSortCodeInput('');
+    setAccountNumberInput('');
+    setIbanInput('');
+    setReferenceNoteInput('');
+    setBankActiveInput(true);
+    setBankPrimaryInput(bankAccounts.length === 0);
+    setShowBankForm(false);
+  };
+
+  const handleOpenAddBank = () => {
+    setBankStatusMsg(null);
+    setEditingBankId(null);
+    setBankLabelInput(bankAccounts.length === 0 ? 'Primary UK Account' : `Backup Account #${bankAccounts.length + 1}`);
+    setBankNameInput('');
+    setAccountNameInput('');
+    setSortCodeInput('');
+    setAccountNumberInput('');
+    setIbanInput('');
+    setReferenceNoteInput('Use your Order ID as payment reference');
+    setBankActiveInput(true);
+    setBankPrimaryInput(bankAccounts.length === 0);
+    setShowBankForm(true);
+  };
+
+  const handleOpenEditBank = (acc: BankAccountInfo) => {
+    setBankStatusMsg(null);
+    setEditingBankId(acc.id);
+    setBankLabelInput(acc.label || '');
+    setBankNameInput(acc.bankName || '');
+    setAccountNameInput(acc.accountName || '');
+    setSortCodeInput(acc.sortCode || '');
+    setAccountNumberInput(acc.accountNumber || '');
+    setIbanInput(acc.iban || '');
+    setReferenceNoteInput(acc.referenceNote || '');
+    setBankActiveInput(acc.active !== false);
+    setBankPrimaryInput(Boolean(acc.isPrimary));
+    setShowBankForm(true);
+  };
+
+  const handleSaveBankAccount = async () => {
+    if (!bankNameInput.trim() || !accountNameInput.trim() || !sortCodeInput.trim() || !accountNumberInput.trim()) {
+      setBankStatusMsg({ ok: false, text: 'Bank Name, Account Name, Sort Code, and Account Number are required.' });
+      return;
+    }
+
+    const newAcc: BankAccountInfo = {
+      id: editingBankId || `bank_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      label: bankLabelInput.trim() || 'UK Bank Account',
+      bankName: bankNameInput.trim(),
+      accountName: accountNameInput.trim(),
+      sortCode: sortCodeInput.trim(),
+      accountNumber: accountNumberInput.trim(),
+      iban: ibanInput.trim() || undefined,
+      referenceNote: referenceNoteInput.trim() || undefined,
+      active: bankActiveInput,
+      isPrimary: bankPrimaryInput
+    };
+
+    let nextList: BankAccountInfo[];
+    if (editingBankId) {
+      nextList = bankAccounts.map((b) => (b.id === editingBankId ? newAcc : b));
+    } else {
+      nextList = [...bankAccounts, newAcc];
+    }
+
+    if (newAcc.isPrimary) {
+      nextList = nextList.map((b) => ({ ...b, isPrimary: b.id === newAcc.id }));
+    } else if (!nextList.some((b) => b.isPrimary) && nextList.length > 0) {
+      nextList[0] = { ...nextList[0], isPrimary: true };
+    }
+
+    await persistBankAccountsNow(
+      nextList,
+      editingBankId ? `Updated bank account (${newAcc.bankName})` : `Added bank account (${newAcc.bankName})`
+    );
+    resetBankForm();
+  };
+
+  const handleDeleteBankAccount = async (id: string) => {
+    const target = bankAccounts.find((b) => b.id === id);
+    let nextList = bankAccounts.filter((b) => b.id !== id);
+    if (nextList.length > 0 && !nextList.some((b) => b.isPrimary)) {
+      nextList[0] = { ...nextList[0], isPrimary: true };
+    }
+    await persistBankAccountsNow(nextList, `Removed bank account (${target?.bankName || id})`);
+  };
+
+  const handleToggleBankActive = async (id: string) => {
+    const nextList = bankAccounts.map((b) => (b.id === id ? { ...b, active: !b.active } : b));
+    await persistBankAccountsNow(nextList, 'Toggled bank account visibility');
+  };
+
+  const handleSetPrimaryBank = async (id: string) => {
+    const nextList = bankAccounts.map((b) => ({ ...b, isPrimary: b.id === id }));
+    await persistBankAccountsNow(nextList, 'Changed primary bank account');
+  };
+
   const handleSaveAllSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
@@ -241,6 +421,14 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       effectivePin = newPin.trim();
     }
 
+    const cleanedSlug = adminSecretSlug.trim().replace(/^\/+|\/+$/g, '');
+    if (!/^[a-zA-Z0-9_-]{3,40}$/.test(cleanedSlug)) {
+      setPinError('Secret Admin Login Path must be 3–40 letters, numbers, dashes, or underscores (e.g. safinu3).');
+      setIsSaving(false);
+      return;
+    }
+    const normalizedSlug = normalizeAdminSlug(cleanedSlug);
+
     const trimmedWebhook = googleSheetsWebhookUrl.trim();
     if (trimmedWebhook) {
       const check = validateAppsScriptUrl(trimmedWebhook);
@@ -250,6 +438,25 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         return;
       }
     }
+
+    const trimmedTgToken = telegramBotToken.trim();
+    if (trimmedTgToken && !/^\d{5,15}:[A-Za-z0-9_-]{20,60}$/.test(trimmedTgToken)) {
+      setPinError('Telegram Bot Token format looks invalid. Paste the full token from @BotFather.');
+      setIsSaving(false);
+      return;
+    }
+
+    const trimmedTgChat = telegramChatId.trim();
+    if (trimmedTgChat && !/^-?\d{5,20}$|^@[A-Za-z0-9_]{5,32}$/.test(trimmedTgChat)) {
+      setPinError('Telegram Chat ID must be numeric (e.g. 123456789 or -100...) or @channel_username.');
+      setIsSaving(false);
+      return;
+    }
+
+    const primaryBank =
+      bankAccounts.find((b) => b.isPrimary && b.active) ||
+      bankAccounts.find((b) => b.active) ||
+      bankAccounts[0];
 
     const updated: StoreSettings = {
       ...settings,
@@ -267,15 +474,22 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       shippingSpecialDeliveryFee: Number(shippingSpecialDeliveryFee) || 0,
       freeShippingThreshold: Number(freeShippingThreshold) || 0,
       deliveryTermsText: deliveryTermsText.trim(),
-      bankName: bankName.trim(),
-      accountName: accountName.trim(),
-      sortCode: sortCode.trim(),
-      accountNumber: accountNumber.trim(),
+      bankAccounts,
+      bankName: primaryBank ? primaryBank.bankName : '',
+      accountName: primaryBank ? primaryBank.accountName : '',
+      sortCode: primaryBank ? primaryBank.sortCode : '',
+      accountNumber: primaryBank ? primaryBank.accountNumber : '',
       cryptoUsdtWallet: cryptoUsdtWallet.trim(),
       cryptoUsdtTrc20: cryptoUsdtWallet.trim(),
       cryptoBtcWallet: cryptoBtcWallet.trim(),
       cryptoBtcAddress: cryptoBtcWallet.trim(),
+      telegramBotToken: trimmedTgToken,
+      telegramBotUsername: telegramBotUsername.trim().replace(/^@/, ''),
+      telegramChatId: trimmedTgChat,
+      telegramHeaderText: telegramHeaderText.trim() || 'NEW UK PHARMACY ORDER RECEIVED',
+      notifyOnNewOrder,
       adminPin: effectivePin,
+      adminSecretSlug: normalizedSlug,
       twoFactorEnabled,
       twoFactorSecret,
       hideProductPrices,
@@ -288,38 +502,77 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
     try {
       await saveStoreSettingsToFirestore(updated);
       onSettingsUpdated(updated);
+      setAdminSecretSlug(normalizedSlug);
       setCurrentPin(effectivePin);
       setNewPin('');
       setConfirmPin('');
-      setSaveSuccessMsg('Dispensary settings synced live to Firestore.');
+      // Keep the browser URL synchronized with the new secret admin path
+      try {
+        window.history.replaceState({}, '', `/${normalizedSlug}`);
+      } catch {
+        // Ignore history restriction
+      }
+      setSaveSuccessMsg(`All settings synced live to Firebase Firestore! Admin URL: /${normalizedSlug}`);
       await logAdminActivity(
-        'Updated dispensary configurations & settings',
+        'Updated dispensary, bank, Telegram & security settings',
         'Settings',
         'Store Settings'
       );
       loadLogs();
     } catch (err) {
       console.error('Error saving settings:', err);
+      setPinError('Failed to save settings to Firebase. Please retry.');
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Test Telegram dispatch webhook
+  // Verify Telegram Bot Token via real server proxy
+  const handleVerifyTelegramBot = async () => {
+    setIsVerifyingBot(true);
+    setTelegramStatus(null);
+    const res = await verifyTelegramBotToken({
+      botToken: telegramBotToken.trim() || undefined,
+      chatId: telegramChatId.trim() || undefined
+    });
+    if (res.configured && res.bot) {
+      if (res.bot.username) setTelegramBotUsername(res.bot.username);
+      setTelegramStatus({
+        ok: true,
+        text: `Connected to @${res.bot.username || res.bot.first_name} (ID: ${res.bot.id}). ${
+          res.chatIdConfigured ? 'Chat ID ready.' : 'Now enter your Chat ID and save.'
+        }`
+      });
+    } else {
+      setTelegramStatus({
+        ok: false,
+        text: res.error || 'Could not verify Bot Token. Check your token from @BotFather.'
+      });
+    }
+    setIsVerifyingBot(false);
+  };
+
+  // Real Telegram dispatch test via server proxy
   const handleTestTelegram = async () => {
     setIsTestingTelegram(true);
     setTelegramStatus(null);
     try {
-      // Simulate real dispatch event ping
-      await new Promise((r) => setTimeout(r, 1000));
-      setTelegramStatus('Telegram dispatch channel verified: Bot token connected & webhook responding.');
-      await logAdminActivity(
-        'Triggered Telegram Dispatch Bot webhook test',
-        'Settings',
-        'Telegram Bot'
-      );
-    } catch (err) {
-      setTelegramStatus('Telegram test error: Check bot credentials.');
+      const res = await testTelegramBotConfig({
+        botToken: telegramBotToken.trim() || undefined,
+        chatId: telegramChatId.trim() || undefined,
+        headerText: telegramHeaderText.trim() || undefined
+      });
+      setTelegramStatus({ ok: res.success, text: res.message });
+      if (res.success) {
+        await logAdminActivity(
+          'Sent live Telegram Bot order test alert',
+          'Settings',
+          'Telegram Bot'
+        );
+        loadLogs();
+      }
+    } catch {
+      setTelegramStatus({ ok: false, text: 'Telegram test error: Check bot token and chat ID.' });
     } finally {
       setIsTestingTelegram(false);
     }
@@ -562,85 +815,480 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
           </div>
         </div>
 
-        {/* Section 3: Payment Accounts */}
+        {/* Section 3: Bank Transfer Accounts (Add / Edit / Delete Live in Firebase) & Crypto */}
         <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2 text-white font-bold text-sm border-b border-emerald-900/60 pb-3">
-            <CreditCard className="w-4 h-4 text-teal-400" />
-            <span>Bank Transfer & Cryptocurrency Accounts</span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-900/60 pb-3">
+            <div className="flex items-center gap-2 text-white font-bold text-sm">
+              <Building className="w-4 h-4 text-teal-400" />
+              <span>UK Bank Accounts (Live Checkout Info)</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60">
+                {bankAccounts.length} Saved
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenAddBank}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Bank Info</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block font-semibold text-emerald-300 mb-1">Bank Name:</label>
-              <input
-                type="text"
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
-              />
-            </div>
+          <p className="text-xs text-emerald-400/80">
+            Add, edit, or delete UK bank accounts directly in Firebase. Removing or updating a bank account immediately replaces the old details on the live checkout page.
+          </p>
 
-            <div>
-              <label className="block font-semibold text-emerald-300 mb-1">Account Name:</label>
-              <input
-                type="text"
-                value={accountName}
-                onChange={(e) => setAccountName(e.target.value)}
-                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
-              />
+          {bankStatusMsg && (
+            <div
+              className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+                bankStatusMsg.ok
+                  ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                  : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
+              }`}
+            >
+              {bankStatusMsg.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+              <span>{bankStatusMsg.text}</span>
             </div>
+          )}
 
-            <div>
-              <label className="block font-semibold text-emerald-300 mb-1">Sort Code (XX-XX-XX):</label>
-              <input
-                type="text"
-                value={sortCode}
-                onChange={(e) => setSortCode(e.target.value)}
-                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
-              />
+          {/* Add / Edit Bank Account Inline Form */}
+          {showBankForm && (
+            <div className="p-4 rounded-xl bg-[#01140e] border border-emerald-500/60 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-white">
+                  {editingBankId ? 'Edit Bank Account' : 'Add New Bank Account'}
+                </span>
+                <button
+                  type="button"
+                  onClick={resetBankForm}
+                  className="text-slate-400 hover:text-white text-[11px] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-emerald-300 mb-1">Account Label:</label>
+                  <input
+                    type="text"
+                    value={bankLabelInput}
+                    onChange={(e) => setBankLabelInput(e.target.value)}
+                    placeholder="e.g. Primary Barclays UK"
+                    className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-emerald-300 mb-1">Bank Name *:</label>
+                  <input
+                    type="text"
+                    value={bankNameInput}
+                    onChange={(e) => setBankNameInput(e.target.value)}
+                    placeholder="e.g. Barclays / Monzo / Lloyds"
+                    className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-emerald-300 mb-1">Account Holder Name *:</label>
+                  <input
+                    type="text"
+                    value={accountNameInput}
+                    onChange={(e) => setAccountNameInput(e.target.value)}
+                    placeholder="e.g. PURE SLEEP LTD"
+                    className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-semibold text-emerald-300 mb-1">Sort Code *:</label>
+                    <input
+                      type="text"
+                      value={sortCodeInput}
+                      onChange={(e) => setSortCodeInput(e.target.value)}
+                      placeholder="20-45-78"
+                      className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-emerald-300 mb-1">Account No *:</label>
+                    <input
+                      type="text"
+                      value={accountNumberInput}
+                      onChange={(e) => setAccountNumberInput(e.target.value)}
+                      placeholder="83920184"
+                      className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-emerald-300 mb-1">IBAN / BIC (Optional):</label>
+                  <input
+                    type="text"
+                    value={ibanInput}
+                    onChange={(e) => setIbanInput(e.target.value)}
+                    placeholder="Optional international IBAN"
+                    className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-emerald-300 mb-1">Customer Note (Optional):</label>
+                  <input
+                    type="text"
+                    value={referenceNoteInput}
+                    onChange={(e) => setReferenceNoteInput(e.target.value)}
+                    placeholder="e.g. Put Order ID only as reference"
+                    className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <label className="flex items-center gap-2 text-emerald-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bankActiveInput}
+                    onChange={(e) => setBankActiveInput(e.target.checked)}
+                    className="w-4 h-4 rounded text-emerald-500"
+                  />
+                  <span>Active (Show on Checkout)</span>
+                </label>
+                <label className="flex items-center gap-2 text-amber-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bankPrimaryInput}
+                    onChange={(e) => setBankPrimaryInput(e.target.checked)}
+                    className="w-4 h-4 rounded text-amber-500"
+                  />
+                  <span>Set as Primary Account</span>
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={resetBankForm}
+                  className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveBankAccount}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{editingBankId ? 'Update Bank Live' : 'Save Bank Live'}</span>
+                </button>
+              </div>
             </div>
+          )}
 
-            <div>
-              <label className="block font-semibold text-emerald-300 mb-1">Account Number:</label>
-              <input
-                type="text"
-                value={accountNumber}
-                onChange={(e) => setAccountNumber(e.target.value)}
-                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
-              />
+          {/* Saved Bank Accounts List */}
+          {bankAccounts.length === 0 ? (
+            <div className="p-6 rounded-xl bg-[#01140e] border border-dashed border-emerald-800/70 text-center text-xs text-emerald-400/75">
+              No bank accounts added yet. Click <strong>Add Bank Info</strong> above to add your live UK bank transfer details.
             </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              {bankAccounts.map((acc) => (
+                <div
+                  key={acc.id}
+                  className={`p-4 rounded-xl border space-y-2 ${
+                    acc.active
+                      ? 'bg-[#01140e] border-emerald-700/70'
+                      : 'bg-[#010e0a] border-slate-800 opacity-65'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-white">{acc.label || acc.bankName}</span>
+                        {acc.isPrimary && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold flex items-center gap-0.5">
+                            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                            Primary
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            acc.active
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                              : 'bg-slate-800 text-slate-400 border border-slate-700'
+                          }`}
+                        >
+                          {acc.active ? 'LIVE' : 'HIDDEN'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-emerald-300/80 mt-0.5">{acc.bankName}</p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditBank(acc)}
+                        className="p-1.5 rounded-lg bg-[#03261a] hover:bg-emerald-800 text-emerald-300 cursor-pointer"
+                        title="Edit Bank Account"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBankAccount(acc.id)}
+                        className="p-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-800 text-rose-300 cursor-pointer"
+                        title="Delete Bank Account"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] border-t border-emerald-900/50">
+                    <div>
+                      <span className="text-emerald-500 block text-[10px]">Account Name</span>
+                      <span className="text-white font-semibold">{acc.accountName}</span>
+                    </div>
+                    <div>
+                      <span className="text-emerald-500 block text-[10px]">Sort Code</span>
+                      <span className="text-cyan-300 font-mono font-bold">{acc.sortCode}</span>
+                    </div>
+                    <div>
+                      <span className="text-emerald-500 block text-[10px]">Account Number</span>
+                      <span className="text-cyan-300 font-mono font-bold">{acc.accountNumber}</span>
+                    </div>
+                    {acc.iban && (
+                      <div>
+                        <span className="text-emerald-500 block text-[10px]">IBAN</span>
+                        <span className="text-slate-200 font-mono text-[10px] break-all">{acc.iban}</span>
+                      </div>
+                    )}
+                  </div>
+                  {acc.referenceNote && (
+                    <p className="text-[10px] text-slate-400 italic">{acc.referenceNote}</p>
+                  )}
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBankActive(acc.id)}
+                      className="text-[10px] px-2.5 py-1 rounded-lg bg-[#03261a] hover:bg-[#053625] text-emerald-300 border border-emerald-800 cursor-pointer"
+                    >
+                      {acc.active ? 'Hide from Checkout' : 'Show on Checkout'}
+                    </button>
+                    {!acc.isPrimary && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetPrimaryBank(acc.id)}
+                        className="text-[10px] px-2.5 py-1 rounded-lg bg-amber-950/50 hover:bg-amber-900/60 text-amber-300 border border-amber-700/50 cursor-pointer"
+                      >
+                        Make Primary
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
-            <div className="sm:col-span-2">
+          {/* Crypto Wallets */}
+          <div className="pt-3 border-t border-emerald-900/60 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div>
               <label className="block font-semibold text-emerald-300 mb-1">USDT (TRC-20) Receiving Address:</label>
               <input
                 type="text"
                 value={cryptoUsdtWallet}
                 onChange={(e) => setCryptoUsdtWallet(e.target.value)}
+                placeholder="Paste TRC-20 wallet address"
                 className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="block font-semibold text-emerald-300 mb-1">Bitcoin (BTC) Receiving Address:</label>
               <input
                 type="text"
                 value={cryptoBtcWallet}
                 onChange={(e) => setCryptoBtcWallet(e.target.value)}
+                placeholder="Paste BTC wallet address"
                 className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
               />
             </div>
           </div>
         </div>
 
-        {/* Section 4: Admin Security Passcode & Google Authenticator (2FA) */}
-        <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-5">
-          <div className="flex items-center gap-2 text-white font-bold text-sm border-b border-emerald-900/60 pb-3">
-            <Lock className="w-4 h-4 text-rose-400" />
-            <span>Admin Passcode &amp; Google Authenticator (2FA)</span>
+        {/* Section 3B: Telegram Bot Auto Order Notifications (Controlled Live via Firebase) */}
+        <div className="bg-[#021811] border border-cyan-800/50 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-900/60 pb-3">
+            <div className="flex items-center gap-2 text-white font-bold text-sm">
+              <Send className="w-4 h-4 text-cyan-400" />
+              <span>Telegram Bot Auto-Order Notifications</span>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-cyan-300 font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifyOnNewOrder}
+                onChange={(e) => setNotifyOnNewOrder(e.target.checked)}
+                className="w-4 h-4 rounded text-cyan-500"
+              />
+              <span>Auto-Send Every New Order to Telegram</span>
+            </label>
           </div>
 
           <p className="text-xs text-emerald-400/80">
-            Protect the admin portal with a 4–8 digit numeric passcode. Sessions stay active only in the open browser tab and auto-logout on reload, tab close, or Exit.
+            Configure your Telegram Bot from <strong>@BotFather</strong> here. Whenever a customer places a new order, complete order details are automatically sent to your Telegram chat/group in real time. Saved live in Firebase.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-emerald-300 mb-1">
+                Telegram Bot Token (from @BotFather):
+              </label>
+              <div className="relative">
+                <input
+                  type={showBotToken ? 'text' : 'password'}
+                  value={telegramBotToken}
+                  onChange={(e) => setTelegramBotToken(e.target.value)}
+                  placeholder="1234567890:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                  className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 pr-10 text-white font-mono focus:outline-none focus:border-cyan-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowBotToken(!showBotToken)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                  title={showBotToken ? 'Hide token' : 'Show token'}
+                >
+                  {showBotToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-emerald-300 mb-1">
+                Telegram Chat ID (User / Group / @channel):
+              </label>
+              <input
+                type="text"
+                value={telegramChatId}
+                onChange={(e) => setTelegramChatId(e.target.value)}
+                placeholder="e.g. 8473581350 or -1001234567890"
+                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-emerald-300 mb-1">
+                Bot Username (Optional):
+              </label>
+              <input
+                type="text"
+                value={telegramBotUsername}
+                onChange={(e) => setTelegramBotUsername(e.target.value)}
+                placeholder="e.g. MyPharmacyOrdersBot"
+                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-emerald-300 mb-1">
+                Order Alert Header Title:
+              </label>
+              <input
+                type="text"
+                value={telegramHeaderText}
+                onChange={(e) => setTelegramHeaderText(e.target.value)}
+                placeholder="NEW UK PHARMACY ORDER RECEIVED"
+                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleVerifyTelegramBot}
+              disabled={isVerifyingBot}
+              className="px-3.5 py-2 rounded-xl bg-[#03261a] hover:bg-[#053625] text-cyan-300 border border-cyan-700/60 font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{isVerifyingBot ? 'Verifying Bot...' : 'Verify Bot Token'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleTestTelegram}
+              disabled={isTestingTelegram}
+              className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{isTestingTelegram ? 'Sending Test Alert...' : 'Send Test Order to Telegram'}</span>
+            </button>
+          </div>
+
+          {telegramStatus && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                telegramStatus.ok
+                  ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                  : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
+              }`}
+            >
+              {telegramStatus.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+              <span>{telegramStatus.text}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Section 4: Secret Admin Login Path, Passcode & Google Authenticator (2FA) */}
+        <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-5">
+          <div className="flex items-center gap-2 text-white font-bold text-sm border-b border-emerald-900/60 pb-3">
+            <Lock className="w-4 h-4 text-rose-400" />
+            <span>Secret Admin Login URL, Passcode &amp; Google Authenticator (2FA)</span>
+          </div>
+
+          {/* Custom Firebase Secret Admin URL */}
+          <div className="p-4 rounded-xl bg-[#01140e] border border-amber-700/50 space-y-3 text-xs">
+            <div className="flex items-center gap-2 font-bold text-white">
+              <Link2 className="w-4 h-4 text-amber-400" />
+              <span>Firebase Secret Admin Login Path (e.g. domain/safinu3)</span>
+            </div>
+            <p className="text-[11px] text-emerald-400/80">
+              Admin login is completely hidden from the public website. Only visiting this exact secret path opens the admin login. Stored in Firebase at{' '}
+              <code className="text-amber-300 font-mono">settings/store_config.adminSecretSlug</code> — updating it here or directly in Firebase Console changes your login URL immediately.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-5">
+                <label className="block font-semibold text-emerald-300 mb-1">Secret Path Slug:</label>
+                <div className="flex items-center bg-[#021811] border border-emerald-700 rounded-xl overflow-hidden focus-within:border-amber-400">
+                  <span className="px-2.5 text-slate-400 font-mono text-xs">/</span>
+                  <input
+                    type="text"
+                    value={adminSecretSlug}
+                    onChange={(e) => setAdminSecretSlug(e.target.value.replace(/[^a-zA-Z0-9_-]/g, ''))}
+                    placeholder="safinu3"
+                    maxLength={40}
+                    className="flex-1 bg-transparent py-2.5 pr-3 text-white font-mono focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="sm:col-span-7">
+                <label className="block font-semibold text-emerald-300 mb-1">Full Secret Admin URL:</label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 bg-[#021811] border border-emerald-800 rounded-xl px-3 py-2.5 font-mono text-[11px] text-amber-300 truncate">
+                    {typeof window !== 'undefined' ? `${window.location.origin}/${normalizeAdminSlug(adminSecretSlug)}` : `/${normalizeAdminSlug(adminSecretSlug)}`}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const full = `${window.location.origin}/${normalizeAdminSlug(adminSecretSlug)}`;
+                      navigator.clipboard.writeText(full);
+                      setCopiedAdminUrl(true);
+                      setTimeout(() => setCopiedAdminUrl(false), 2000);
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#03261a] hover:bg-[#053625] text-emerald-300 border border-emerald-700/60 font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {copiedAdminUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedAdminUrl ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-emerald-400/80">
+            Protect the admin portal with a 4–8 digit numeric passcode stored in Firebase (<code className="text-emerald-300 font-mono">settings/store_config.adminPin</code>). Sessions stay active only in the open browser tab and auto-logout on reload, tab close, or Exit.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs max-w-md">
@@ -901,41 +1549,15 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         </div>
       </form>
 
-      {/* Advanced Integrations: Telegram & Database Reseed */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
-        {/* Telegram Test */}
-        <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-3">
-          <div className="flex items-center gap-2 text-white font-bold text-xs">
-            <Send className="w-4 h-4 text-cyan-400" />
-            <span>Telegram Fulfillment Dispatch Bot</span>
-          </div>
-          <p className="text-xs text-emerald-400/80">
-            Real-time notifications sent to dispensary packaging personnel when patients place new orders.
-          </p>
-          {telegramStatus && (
-            <div className="p-2.5 rounded-lg bg-emerald-950 border border-emerald-500 text-emerald-300 text-[11px]">
-              {telegramStatus}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleTestTelegram}
-            disabled={isTestingTelegram}
-            className="px-4 py-2 rounded-xl bg-[#03261a] hover:bg-[#053625] text-emerald-300 hover:text-white border border-emerald-700/50 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>{isTestingTelegram ? 'Testing...' : 'Send Test Notification'}</span>
-          </button>
-        </div>
-
-        {/* Database Sync */}
+      {/* Manual Database Restore (Never runs automatically) */}
+      <div className="pt-2">
         <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-3">
           <div className="flex items-center gap-2 text-white font-bold text-xs">
             <Database className="w-4 h-4 text-amber-400" />
-            <span>Database Synchronization</span>
+            <span>Manual Database Seed / Default Catalog Restore</span>
           </div>
           <p className="text-xs text-emerald-400/80">
-            Verify and populate initial pharmaceutical medications, categories, and vouchers if newly deployed.
+            Auto-seeding is <strong>OFF</strong> — your website always displays live Firebase data only. Use this button only if you manually want to populate default medications, coupons, and categories into Firebase.
           </p>
           {seedStatus && (
             <div className="p-2.5 rounded-lg bg-emerald-950 border border-emerald-500 text-emerald-300 text-[11px]">
@@ -949,7 +1571,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             className="px-4 py-2 rounded-xl bg-[#03261a] hover:bg-[#053625] text-emerald-300 hover:text-white border border-emerald-700/50 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSeeding ? 'animate-spin' : ''}`} />
-            <span>{isSeeding ? 'Syncing...' : 'Sync Default Catalog'}</span>
+            <span>{isSeeding ? 'Syncing...' : 'Manually Seed Default Catalog'}</span>
           </button>
         </div>
       </div>

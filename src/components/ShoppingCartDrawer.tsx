@@ -104,15 +104,13 @@ export const ShoppingCartDrawer: React.FC<ShoppingCartDrawerProps> = ({
     const codeNorm = couponInput.trim().toUpperCase();
     if (!codeNorm) return;
 
-    // Fetch live coupons from Firestore so admin-created (including hidden) coupons work at checkout
-    let liveCoupons: CouponDiscount[] = COUPON_CODES;
+    // Fetch live coupons strictly from Firebase Firestore (deleted/deactivated coupons are immediately invalid)
+    let liveCoupons: CouponDiscount[] = [];
     try {
       const fetched = await getCouponsFromFirestore();
-      if (fetched && fetched.length > 0) {
-        liveCoupons = fetched;
-      }
+      liveCoupons = Array.isArray(fetched) ? fetched : [];
     } catch {
-      // fall back to defaults
+      liveCoupons = [];
     }
 
     const found = liveCoupons.find((c) => c.code.toUpperCase() === codeNorm);

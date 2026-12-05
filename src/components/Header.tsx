@@ -22,7 +22,6 @@ import {
   Send
 } from 'lucide-react';
 import { NavigationTab, MedicineProduct, CartItem } from '../types';
-import { REST_EASY_PRODUCTS } from '../data/medicineCatalog';
 
 export type TextFormat = 'modern' | 'clean' | 'lexend' | 'classic';
 export type TextSize = 'compact' | 'normal' | 'large';
@@ -30,6 +29,7 @@ export type TextSize = 'compact' | 'normal' | 'large';
 interface HeaderProps {
   activeTab: NavigationTab;
   setActiveTab: (tab: NavigationTab) => void;
+  products?: MedicineProduct[];
   cartItems?: CartItem[];
   cartCount?: number;
   setIsCartOpen?: (open: boolean) => void;
@@ -43,6 +43,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
+  products = [],
   cartItems = [],
   cartCount,
   setIsCartOpen,
@@ -136,13 +137,13 @@ export const Header: React.FC<HeaderProps> = ({
     0
   );
 
-  // Search filter results
-  const searchResults = searchQuery.trim() === '' ? [] : REST_EASY_PRODUCTS.filter(p => 
-    p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    p.genericName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    p.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    p.activeIngredient.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    p.bnfIndication.toLowerCase().includes(searchQuery.toLowerCase())
+  // Search filter results (live Firebase products)
+  const searchResults = searchQuery.trim() === '' ? [] : products.filter(p => 
+    (p.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (p.genericName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (p.category || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (p.activeIngredient || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (p.bnfIndication || '').toLowerCase().includes(searchQuery.toLowerCase())
   ).slice(0, 6);
 
   // Close search and text format dropdowns when clicking outside

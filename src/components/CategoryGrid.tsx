@@ -11,15 +11,16 @@ import {
   Wind,
   Layers
 } from 'lucide-react';
-import { ProductCategory } from '../types';
-import { REST_EASY_PRODUCTS } from '../data/medicineCatalog';
+import { ProductCategory, MedicineProduct } from '../types';
 
 interface CategoryGridProps {
+  products?: MedicineProduct[];
   selectedCategory: ProductCategory | 'All';
   onSelectCategory: (category: ProductCategory | 'All') => void;
 }
 
 export const CategoryGrid: React.FC<CategoryGridProps> = ({
+  products = [],
   selectedCategory,
   onSelectCategory
 }) => {
@@ -72,14 +73,14 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
                 : 'text-slate-300 border-slate-700 hover:border-cyan-400 bg-[#0f172a]'
             }`}
           >
-            View All Categories ({REST_EASY_PRODUCTS.length})
+            View All Categories ({products.length})
           </button>
         </div>
 
         {/* Category Cards Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
           {categories.map((cat) => {
-            const count = REST_EASY_PRODUCTS.filter(p => p.category === cat.name).length;
+            const count = products.filter(p => p.category === cat.name).length;
             const isSelected = selectedCategory === cat.name;
 
             return (
