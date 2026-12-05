@@ -12,10 +12,12 @@ import {
   ExternalLink,
   MessageCircle,
   Pill,
-  Send
+  Send,
+  Award
 } from 'lucide-react';
 import { OrderRecord } from '../types';
 import { getOrderByIdFromFirestore, getOrdersFromFirestore } from '../lib/firestoreService';
+import { isSafeHttpUrl } from '../utils/piiMasking';
 
 interface OrderTrackingViewProps {
   initialTrackingCode?: string;
@@ -149,6 +151,30 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 <h2 className="text-lg font-bold text-white mt-1">
                   Status: <span className="text-emerald-300">{order.status}</span>
                 </h2>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  {order.trackingNumber && (
+                    <span className="text-[11px] font-mono text-cyan-300 bg-emerald-950 px-2.5 py-0.5 rounded-lg border border-emerald-800">
+                      Tracking: {order.trackingNumber}
+                    </span>
+                  )}
+                  {order.trackingUrl && isSafeHttpUrl(order.trackingUrl) && (
+                    <a
+                      href={order.trackingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-cyan-700 hover:bg-cyan-600 px-2.5 py-0.5 rounded-lg transition-colors"
+                    >
+                      <span>Open Courier Tracking</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  {order.loyaltyPointsUnlocked && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-200 bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-0.5 rounded-lg">
+                      <Award className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>Loyalty Points Unlocked (+{order.loyaltyPointsAwarded || 0} pts)</span>
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

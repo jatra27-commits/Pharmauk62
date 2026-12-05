@@ -13,7 +13,8 @@ import {
   Calendar,
   Percent,
   PoundSterling,
-  Sparkles
+  Sparkles,
+  EyeOff
 } from 'lucide-react';
 import { CouponDiscount } from '../../types';
 import { saveCouponToFirestore, deleteCouponFromFirestore, logAdminActivity } from '../../lib/firestoreService';
@@ -43,8 +44,15 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
   const [expiryDate, setExpiryDate] = useState('');
   const [usageLimit, setUsageLimit] = useState<number>(100);
   const [active, setActive] = useState<boolean>(true);
+  const [hidden, setHidden] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  const setExpiryDaysFromToday = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    setExpiryDate(d.toISOString().split('T')[0]);
+  };
 
   // Delete modal state
   const [deleteCandidate, setDeleteCandidate] = useState<CouponDiscount | null>(null);
@@ -64,6 +72,7 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
     setExpiryDate(d.toISOString().split('T')[0]);
     setUsageLimit(500);
     setActive(true);
+    setHidden(false);
     setSaveMessage(null);
     setIsModalOpen(true);
   };
@@ -79,6 +88,7 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
     setExpiryDate(coupon.expiryDate || '');
     setUsageLimit(coupon.usageLimit || 100);
     setActive(coupon.active ?? true);
+    setHidden(Boolean(coupon.hidden));
     setSaveMessage(null);
     setIsModalOpen(true);
   };
@@ -101,7 +111,8 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
         expiryDate: expiryDate || undefined,
         usageLimit: Number(usageLimit) || undefined,
         usedCount: editingCoupon?.usedCount || 0,
-        active
+        active,
+        hidden
       };
 
       await saveCouponToFirestore(updatedCoupon);
@@ -228,7 +239,18 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
                           <Ticket className="w-4 h-4" />
                         </div>
                         <div>
-                          <div className="font-mono font-bold text-white text-xs">{c.code}</div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-white text-xs">{c.code}</span>
+                            {c.hidden && (
+                              <span
+                                className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-600/40"
+                                title="Hidden from promo cards, pop-ups & live chat — checkout manual code entry only"
+                              >
+                                <EyeOff className="w-2.5 h-2.5" />
+                                HIDDEN
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[10px] text-emerald-400/80">{c.description}</div>
                         </div>
                       </div>
@@ -390,7 +412,7 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
                   />
                 </div>
 
-                {/* Expiry Date */}
+                {/* Expiry Date with +7 / +30 / +90 Days shortcuts */}
                 <div>
                   <label className="block font-semibold text-emerald-300 mb-1">Expiry Date:</label>
                   <input
@@ -399,11 +421,23 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
                     onChange={(e) => setExpiryDate(e.target.value)}
                     className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono focus:outline-none focus:border-emerald-400"
                   />
+                  <div className="flex items-center gap-1.5 mt-1.5">
+                    {[7, 30, 90].map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        onClick={() => setExpiryDaysFromToday(days)}
+                        className="px-2 py-0.5 rounded-lg bg-[#03261a] hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-700/60 text-[10px] font-mono font-bold transition-colors cursor-pointer"
+                      >
+                        +{days} Days
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Usage Limit */}
                 <div>
-                  <label className="block font-semibold text-emerald-300 mb-1">Usage Limit:</label>
+                  <label className="block font-semibold text-emerald-300 mb-1">Max Uses (Limit):</label>
                   <input
                     type="number"
                     min="1"
@@ -437,6 +471,26 @@ export const CouponsSection: React.FC<CouponsSectionProps> = ({
                 />
                 <label htmlFor="couponActive" className="text-xs text-white font-medium cursor-pointer">
                   Activate this voucher code for immediate patient redemption
+                </label>
+              </div>
+
+              {/* Hidden Coupon Toggle */}
+              <div className="flex items-start gap-3 p-3 bg-[#01140e] border border-purple-800/50 rounded-xl">
+                <input
+                  type="checkbox"
+                  id="couponHidden"
+                  checked={hidden}
+                  onChange={(e) => setHidden(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 rounded text-purple-500 focus:ring-purple-500 bg-[#021811] border-purple-700 cursor-pointer"
+                />
+                <label htmlFor="couponHidden" className="text-xs cursor-pointer">
+                  <span className="text-white font-bold flex items-center gap-1.5">
+                    <EyeOff className="w-3.5 h-3.5 text-purple-400" />
+                    Hidden Coupon (Secret Code Mode)
+                  </span>
+                  <span className="text-[11px] text-emerald-400/80 block mt-0.5">
+                    When enabled, this code will NOT appear in promo cards, pop-ups, or live chat — only customers who manually enter the code at checkout receive the discount.
+                  </span>
                 </label>
               </div>
 

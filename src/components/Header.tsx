@@ -499,16 +499,6 @@ export const Header: React.FC<HeaderProps> = ({
               <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
               Reviews
             </button>
-            <button
-              onClick={() => setActiveTab('admin')}
-              className={`px-2.5 py-1 text-xs rounded-md transition-colors cursor-pointer ${
-                activeTab === 'admin' 
-                  ? 'bg-amber-950/80 text-amber-300 border border-amber-500/50' 
-                  : 'text-amber-400/80 hover:text-amber-200 hover:bg-amber-950/40 border border-amber-800/40'
-              }`}
-            >
-              Admin
-            </button>
           </nav>
 
           {/* Right Action Icons: Live Chat & Cart */}
@@ -646,12 +636,6 @@ export const Header: React.FC<HeaderProps> = ({
               Direct
             </span>
           </a>
-          <button
-            onClick={() => { setActiveTab('admin'); setIsMobileMenuOpen(false); }}
-            className="w-full text-left px-3 py-2 rounded-lg text-amber-300 bg-amber-950/40 border border-amber-600/30 text-sm font-medium"
-          >
-            Admin Management Portal
-          </button>
 
           {/* Mobile Text Format Quick Controls */}
           <div className="pt-3 border-t border-slate-800 space-y-2">

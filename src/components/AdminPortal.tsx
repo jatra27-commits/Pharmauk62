@@ -38,6 +38,7 @@ import {
   getFAQsFromFirestore,
   getSubscribersFromFirestore,
   getStoreSettingsFromFirestore,
+  listenToStoreSettingsFromFirestore,
   getStaffMembersFromFirestore,
   seedInitialFirestoreData
 } from '../lib/firestoreService';
@@ -111,10 +112,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return (saved as StaffRole) || 'Super Admin';
   });
 
-  // Security Auth state
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
-    return sessionStorage.getItem('puresleep_admin_session_unlocked') === 'true';
-  });
+  // Security Auth state — strictly in-memory so page reload or tab close always auto-logs out
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+
+  // Live Cloud Sync status
+  const [syncStatus, setSyncStatus] = useState<'in-sync' | 'syncing' | 'offline'>(() =>
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'syncing'
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('Connecting...');
 
   // Master Data collections from Firestore
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -140,17 +145,61 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   }, [initialProducts]);
 
-  // Initial load
+  const markSyncedNow = () => {
+    const timeStr = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setLastSyncedAt(timeStr);
+    setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'in-sync');
+  };
+
+  // Clear any stale legacy session key on mount & beforeunload
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('puresleep_admin_session_unlocked');
+      localStorage.removeItem('puresleep_admin_session_unlocked');
+    } catch {
+      // ignore storage errors
+    }
+
+    const handleOnline = () => setSyncStatus('in-sync');
+    const handleOffline = () => setSyncStatus('offline');
+    const handleBeforeUnload = () => {
+      try {
+        sessionStorage.removeItem('puresleep_admin_session_unlocked');
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, []);
+
+  // Initial load & real-time listeners
   useEffect(() => {
     fetchAllAdminData();
 
-    // Set up real-time listener for orders
     const unsubscribeOrders = listenToOrdersFromFirestore((newOrders) => {
       setOrders(newOrders);
+      markSyncedNow();
+    });
+
+    const unsubscribeSettings = listenToStoreSettingsFromFirestore((liveSettings) => {
+      if (liveSettings) {
+        setSettings(liveSettings);
+        markSyncedNow();
+      }
     });
 
     return () => {
       if (unsubscribeOrders) unsubscribeOrders();
+      if (unsubscribeSettings) unsubscribeSettings();
     };
   }, []);
 
@@ -205,8 +254,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       setSubscribers(subsRecords);
       if (settingsData) setSettings(settingsData);
       if (staffData) setStaffMembers(staffData);
+      markSyncedNow();
     } catch (err) {
       console.error('Error fetching admin portal data:', err);
+      setSyncStatus('offline');
     } finally {
       setIsMasterLoading(false);
     }
@@ -214,19 +265,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
+    setSyncStatus('syncing');
     await fetchAllAdminData();
     if (onProductsUpdated) onProductsUpdated();
     setTimeout(() => setIsRefreshing(false), 400);
   };
 
   const handleUnlock = () => {
-    sessionStorage.setItem('puresleep_admin_session_unlocked', 'true');
+    // Kept strictly in React state (memory only) — reloads/closing tab auto-logout
     setIsUnlocked(true);
   };
 
   const handleLockSession = () => {
-    sessionStorage.removeItem('puresleep_admin_session_unlocked');
     setIsUnlocked(false);
+  };
+
+  const handleExitAndAutoLogout = () => {
+    setIsUnlocked(false);
+    if (onBackToStore) onBackToStore();
   };
 
   // Specific refresh helpers
@@ -307,11 +363,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     settings: 'Dispensary Configurations & Security'
   };
 
-  // If locked, render PIN Auth modal
+  // If locked, render Passcode + optional 2FA Auth modal
   if (!isUnlocked) {
     return (
       <AdminAuthModal
         correctPin={settings.adminPin || '2026'}
+        twoFactorEnabled={Boolean(settings.twoFactorEnabled)}
+        twoFactorSecret={settings.twoFactorSecret || ''}
         onUnlock={handleUnlock}
         onCancel={() => {
           if (onBackToStore) onBackToStore();
@@ -335,9 +393,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         lowStockCount={lowStockProductsCount}
         onBackToStore={onBackToStore}
         onLockSession={handleLockSession}
+        onExitAndLogout={handleExitAndAutoLogout}
         isOpenMobile={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         currentUserRole={currentRole}
+        syncStatus={syncStatus}
+        lastSyncedAt={lastSyncedAt}
       />
 
       {/* 2. Main Administration Workspace */}
@@ -464,9 +525,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <OrdersSection
                   orders={orders}
                   onRefreshOrders={handleRefreshOrders}
-                  onOrdersUpdated={handleRefreshOrders}
+                  onOrdersUpdated={() => {
+                    void handleRefreshOrders();
+                    markSyncedNow();
+                  }}
                   onViewInvoice={onViewInvoice}
                   currentUserRole={currentRole}
+                  settings={settings}
                 />
               )}
 
@@ -552,6 +617,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <AnalyticsSection
                   orders={orders}
                   products={products}
+                  settings={settings}
+                  onSettingsUpdated={(updated) => {
+                    handleSettingsUpdated(updated);
+                    markSyncedNow();
+                  }}
+                  onOpenSettings={() => setActiveMenu('settings')}
                 />
               )}
 

@@ -273,6 +273,21 @@ export async function deleteProductFromFirestore(productId: string): Promise<boo
   }
 }
 
+export async function restoreDefaultCatalogToFirestore(): Promise<boolean> {
+  try {
+    for (const prod of REST_EASY_PRODUCTS) {
+      await setDoc(doc(db, PRODUCTS_COLLECTION, prod.id), sanitizeForFirestore({
+        ...prod,
+        updatedAt: Date.now()
+      }), { merge: false });
+    }
+    return true;
+  } catch (err) {
+    console.error('[Firebase] Failed to restore default catalog:', err);
+    return false;
+  }
+}
+
 // ─────────────────────────────────────────────────────────────
 // 2. CART FIRESTORE SYNC (Persistent Realtime Cart)
 // ─────────────────────────────────────────────────────────────
@@ -924,7 +939,15 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   cryptoBtcAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
   telegramChatId: "8473581350",
   notifyOnNewOrder: true,
-  notifyOnLowStock: true
+  notifyOnLowStock: true,
+  twoFactorEnabled: false,
+  twoFactorSecret: "",
+  hideProductPrices: false,
+  hideStockCounts: false,
+  showBankTransferDetails: true,
+  deliveryTermsText: "Royal Mail Tracked 24 Express next-day UK delivery in 100% plain discreet packaging. Dispatched within 2–4 hours of payment verification. Free delivery automatically applies on qualifying bulk packs.",
+  googleSheetsWebhookUrl: "",
+  googleSheetsAutoSync: false
 };
 
 export async function getStoreSettingsFromFirestore(): Promise<StoreSettings> {
@@ -938,6 +961,26 @@ export async function getStoreSettingsFromFirestore(): Promise<StoreSettings> {
     console.warn('[Firebase] Settings fetch notice:', err);
   }
   return DEFAULT_STORE_SETTINGS;
+}
+
+export function listenToStoreSettingsFromFirestore(callback: (settings: StoreSettings) => void): () => void {
+  try {
+    const ref = doc(db, SETTINGS_COLLECTION, 'store_config');
+    const unsub = onSnapshot(ref, (snap) => {
+      if (snap.exists()) {
+        callback({ ...DEFAULT_STORE_SETTINGS, ...snap.data() } as StoreSettings);
+      } else {
+        callback(DEFAULT_STORE_SETTINGS);
+      }
+    }, (error) => {
+      console.warn('[Firebase] Settings listener notice:', error);
+      callback(DEFAULT_STORE_SETTINGS);
+    });
+    return unsub;
+  } catch (err) {
+    callback(DEFAULT_STORE_SETTINGS);
+    return () => {};
+  }
 }
 
 export async function saveStoreSettingsToFirestore(settings: StoreSettings): Promise<boolean> {

@@ -234,11 +234,6 @@ export const Footer: React.FC<FooterProps> = ({
                   Track Royal Mail Parcel
                 </button>
               </li>
-              <li>
-                <button onClick={() => setActiveTab('admin')} className="hover:text-cyan-300 transition-colors cursor-pointer text-[11px] text-amber-400/80">
-                  Staff Dispensary Admin
-                </button>
-              </li>
             </ul>
           </div>
 

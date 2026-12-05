@@ -122,11 +122,14 @@ export interface OrderRecord {
   status: 
     | 'Order Placed & Pending Payment'
     | 'Payment Verified'
+    | 'Confirmed'
     | 'Dispensary Packaging'
     | 'Dispatched (Royal Mail Tracked)'
     | 'Out for Delivery'
-    | 'Delivered';
+    | 'Delivered'
+    | 'Cancelled';
   trackingNumber: string; // e.g. "GB-RM-492049182UK"
+  trackingUrl?: string; // Optional direct courier tracking URL
   trackingHistory: OrderTrackingStep[];
   
   // Recurring / Refill info
@@ -154,6 +157,11 @@ export interface OrderRecord {
   // Notification Status
   deliveryNotificationSent?: boolean;
   lastNotificationSentAt?: number;
+
+  // Loyalty / Referral Points Unlock & Google Sheets Sync
+  loyaltyPointsUnlocked?: boolean;
+  loyaltyPointsAwarded?: number;
+  sheetsSyncedAt?: number;
 }
 
 export interface AutoRefillSubscription {
@@ -199,6 +207,7 @@ export interface CouponDiscount {
   description: string;
   expiryDate?: string;
   active?: boolean;
+  hidden?: boolean;
   usageLimit?: number;
   usedCount?: number;
 }
@@ -324,6 +333,19 @@ export interface StoreSettings {
   telegramChatId?: string;
   notifyOnNewOrder?: boolean;
   notifyOnLowStock?: boolean;
+  // Google Authenticator 2FA
+  twoFactorEnabled?: boolean;
+  twoFactorSecret?: string;
+  // Storefront Display & Pricing Visibility
+  hideProductPrices?: boolean;
+  hideStockCounts?: boolean;
+  // Checkout Bank Transfer Details Toggle (ON = direct bank info, OFF = private WhatsApp/Telegram mode)
+  showBankTransferDetails?: boolean;
+  // UK Delivery Terms Copy
+  deliveryTermsText?: string;
+  // Google Sheets Real-Time Sync
+  googleSheetsWebhookUrl?: string;
+  googleSheetsAutoSync?: boolean;
 }
 
 export interface AuditLogEntry {

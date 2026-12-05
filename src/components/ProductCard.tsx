@@ -19,12 +19,16 @@ interface ProductCardProps {
   product: MedicineProduct;
   onAddToCart: (product: MedicineProduct, selectedPack: ProductPackOption, quantity: number) => void;
   onQuickView: (product: MedicineProduct) => void;
+  hidePrice?: boolean;
+  hideStockCount?: boolean;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onAddToCart,
-  onQuickView
+  onQuickView,
+  hidePrice = false,
+  hideStockCount = false
 }) => {
   const defaultPack = product.packOptions?.find(p => p.popular) || product.packOptions?.[0];
   const [selectedPack, setSelectedPack] = useState<ProductPackOption>(defaultPack);
@@ -212,7 +216,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-[11px] truncate">{stripLabel}</span>
-                    <span className="font-bold text-cyan-300">£{pack.price.toFixed(2)}</span>
+                    {!hidePrice && (
+                      <span className="font-bold text-cyan-300">£{pack.price.toFixed(2)}</span>
+                    )}
                   </div>
                   <div className="flex items-center justify-between mt-0.5">
                     <span className="text-[9px] text-slate-400">{pack.tabletsCount} Units</span>
@@ -243,24 +249,29 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="mt-5 pt-3 border-t border-slate-800">
         <div className="flex items-baseline justify-between mb-3">
           <div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-xl font-extrabold text-white">
-                £{selectedPack.price.toFixed(2)}
-              </span>
-              {selectedPack.originalPrice && (
-                <span className="text-xs text-slate-500 line-through">
-                  £{selectedPack.originalPrice.toFixed(2)}
+            {hidePrice ? (
+              <span className="text-sm font-bold text-cyan-300">Contact for Price</span>
+            ) : (
+              <div className="flex items-baseline gap-2">
+                <span className="text-xl font-extrabold text-white">
+                  £{selectedPack.price.toFixed(2)}
                 </span>
-              )}
-            </div>
-            <span className="text-[10px] text-slate-400">
+                {selectedPack.originalPrice && selectedPack.originalPrice > selectedPack.price && (
+                  <span className="text-xs text-slate-500 line-through">
+                    £{selectedPack.originalPrice.toFixed(2)}
+                  </span>
+                )}
+              </div>
+            )}
+            <span className="text-[10px] text-slate-400 block">
               Selected: {selectedPack.label}
             </span>
           </div>
 
           {product.inStock ? (
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 text-cyan-300 border border-slate-700 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400"></span> In Stock
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+              {hideStockCount ? 'Available' : `In Stock (${product.stockCount ?? 0})`}
             </span>
           ) : (
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-800/60 flex items-center gap-1">

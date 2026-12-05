@@ -27,10 +27,25 @@ import {
   Check,
   AlertTriangle,
   History,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Copy,
+  MessageCircle,
+  Link2,
+  Award,
+  EyeOff
 } from 'lucide-react';
-import { OrderRecord, OrderTrackingStep, StaffRole } from '../../types';
+import { OrderRecord, OrderTrackingStep, StaffRole, StoreSettings } from '../../types';
 import { updateOrderInFirestore, logAdminActivity } from '../../lib/firestoreService';
+import {
+  maskPhone,
+  maskEmail,
+  maskAddress,
+  maskCity,
+  maskPostcode,
+  buildMaskedOrderSummary,
+  isSafeHttpUrl
+} from '../../utils/piiMasking';
+import { syncOrderToGoogleSheets, validateAppsScriptUrl } from '../../utils/googleSheetsSync';
 
 interface OrdersSectionProps {
   orders: OrderRecord[];
@@ -40,6 +55,7 @@ interface OrdersSectionProps {
   selectedOrderFromDashboard?: OrderRecord | null;
   onClearSelectedOrder?: () => void;
   currentUserRole?: StaffRole;
+  settings?: StoreSettings;
 }
 
 export const OrdersSection: React.FC<OrdersSectionProps> = ({
@@ -49,7 +65,8 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
   onViewInvoice,
   selectedOrderFromDashboard,
   onClearSelectedOrder,
-  currentUserRole = 'Super Admin'
+  currentUserRole = 'Super Admin',
+  settings
 }) => {
   const triggerRefresh = () => {
     if (onRefreshOrders) onRefreshOrders();
@@ -64,9 +81,12 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
   const [editStatus, setEditStatus] = useState<string>('');
   const [editPaymentStatus, setEditPaymentStatus] = useState<string>('');
   const [editTrackingNumber, setEditTrackingNumber] = useState<string>('');
+  const [editTrackingUrl, setEditTrackingUrl] = useState<string>('');
   const [editDeliveryNotes, setEditDeliveryNotes] = useState<string>('');
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
   // Notification Resend state
   const [isSendingNotification, setIsSendingNotification] = useState<string | null>(null);
@@ -88,6 +108,7 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
     setEditStatus(order.status);
     setEditPaymentStatus(order.paymentStatus || 'Paid');
     setEditTrackingNumber(order.trackingNumber || '');
+    setEditTrackingUrl(order.trackingUrl || '');
     setEditDeliveryNotes(order.deliveryNotes || '');
     setSaveSuccessMsg(null);
   };
@@ -97,52 +118,123 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
     if (onClearSelectedOrder) onClearSelectedOrder();
   };
 
-  // 1. Verify Payment Action
-  const handleVerifyPayment = async (order: OrderRecord) => {
-    const nowStr = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ', ' +
-                   new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const showToast = (msg: string, duration = 4000) => {
+    setNotificationSentMsg(msg);
+    setTimeout(() => setNotificationSentMsg(null), duration);
+  };
 
-    const updatedHistory: OrderTrackingStep[] = [...(order.trackingHistory || [])];
+  const handleCopyMaskedSummary = async (order: OrderRecord) => {
+    const summary = buildMaskedOrderSummary(order);
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopiedOrderId(order.id);
+      showToast(`Copied masked order summary for ${order.id} (PII hidden).`, 2800);
+      setTimeout(() => setCopiedOrderId(null), 2000);
+    } catch {
+      showToast('Clipboard permission unavailable in this browser.', 3000);
+    }
+  };
+
+  const getWhatsAppMaskedHref = (order: OrderRecord) => {
+    const summary = buildMaskedOrderSummary(order);
+    return `https://wa.me/?text=${encodeURIComponent(summary)}`;
+  };
+
+  // Optional auto-sync to Google Sheets when configured
+  const maybeSyncOrderToSheets = async (updatedOrder: OrderRecord): Promise<boolean> => {
+    const webhookUrl = settings?.googleSheetsWebhookUrl;
+    if (!webhookUrl || !validateAppsScriptUrl(webhookUrl).valid) return false;
+    if (settings?.googleSheetsAutoSync === false) return false;
+    const res = await syncOrderToGoogleSheets(webhookUrl, updatedOrder, 'status_update');
+    return res.ok;
+  };
+
+  // 1-Click Status Update (handles Verified / Confirmed -> live status + loyalty unlock + Google Sheets auto-sync)
+  const handleQuickStatusUpdate = async (
+    order: OrderRecord,
+    targetStatus: OrderRecord['status'],
+    labelOverride?: string
+  ) => {
+    setUpdatingStatusId(order.id);
+    const nowStr =
+      new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
+      ', ' +
+      new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+    const isVerifyOrConfirm = targetStatus === 'Payment Verified' || targetStatus === 'Confirmed';
+    const loyaltyPoints = order.loyaltyPointsAwarded || Math.max(10, Math.round((order.total || 0) * 2));
+
+    const updatedHistory: OrderTrackingStep[] = [...(order.trackingHistory || [])].map((s) => ({
+      ...s,
+      current: false
+    }));
     updatedHistory.push({
-      title: 'Payment Verified',
-      description: `Payment confirmed via ${order.paymentMethod?.replace('_', ' ').toUpperCase()} by Dispensary Officer`,
+      title: labelOverride || targetStatus,
+      description: isVerifyOrConfirm
+        ? `Order marked ${targetStatus} by ${currentUserRole}. Loyalty/referral points unlocked (+${loyaltyPoints} pts).`
+        : `Status updated to ${targetStatus} by ${currentUserRole}.`,
       timestamp: nowStr,
       completed: true,
       current: true
     });
 
     const updates: Partial<OrderRecord> = {
-      paymentStatus: 'Paid',
-      status: 'Payment Verified',
+      status: targetStatus,
       trackingHistory: updatedHistory
     };
 
+    if (isVerifyOrConfirm) {
+      updates.paymentStatus = 'Paid';
+      updates.loyaltyPointsUnlocked = true;
+      updates.loyaltyPointsAwarded = loyaltyPoints;
+    } else if (targetStatus === 'Cancelled' && order.paymentStatus === 'Pending Verification') {
+      updates.paymentStatus = 'Failed';
+    }
+
+    const mergedOrder: OrderRecord = { ...order, ...updates };
     const success = await updateOrderInFirestore(order.id, updates);
+
     if (success) {
+      let sheetNote = '';
+      const synced = await maybeSyncOrderToSheets(mergedOrder);
+      if (synced) {
+        await updateOrderInFirestore(order.id, { sheetsSyncedAt: Date.now() });
+        mergedOrder.sheetsSyncedAt = Date.now();
+        sheetNote = ' • Auto-synced to Google Sheets';
+      }
+
       await logAdminActivity(
-        'Verified Order Payment',
+        `Status Updated: ${targetStatus}`,
         'Orders',
         order.id,
-        `Payment confirmed for £${(order.total || 0).toFixed(2)} (${order.paymentMethod})`
+        `Updated to ${targetStatus}${isVerifyOrConfirm ? ` (+${loyaltyPoints} loyalty pts unlocked)` : ''}${sheetNote}`
       );
-      setNotificationSentMsg(`Payment verified for ${order.id}. Order status changed to Payment Verified.`);
-      setTimeout(() => setNotificationSentMsg(null), 3500);
+
+      showToast(
+        `${order.id} → ${targetStatus}${isVerifyOrConfirm ? ` • Loyalty points unlocked (+${loyaltyPoints} pts)` : ''}${sheetNote}`
+      );
       triggerRefresh();
+
       if (selectedOrder && selectedOrder.id === order.id) {
-        setSelectedOrder({ ...selectedOrder, ...updates });
-        setEditPaymentStatus('Paid');
-        setEditStatus('Payment Verified');
+        setSelectedOrder(mergedOrder);
+        setEditStatus(mergedOrder.status);
+        setEditPaymentStatus(mergedOrder.paymentStatus);
       }
     }
+    setUpdatingStatusId(null);
   };
 
-  // 2. Resend Delivery Notification
+  // 1. Verify Payment Action (delegates to 1-click handler)
+  const handleVerifyPayment = async (order: OrderRecord) => {
+    await handleQuickStatusUpdate(order, 'Payment Verified', 'Payment Verified');
+  };
+
+  // 2. Resend Delivery Notification (uses masked PII in logs/toast)
   const handleResendDeliveryNotification = async (order: OrderRecord) => {
     setIsSendingNotification(order.id);
     const tracking = order.trackingNumber || `GB-RM-${Math.floor(100000000 + Math.random() * 900000000)}UK`;
-    
-    // Simulate Royal Mail Tracked API dispatch trigger
-    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    await new Promise((resolve) => setTimeout(resolve, 600));
 
     const updates: Partial<OrderRecord> = {
       deliveryNotificationSent: true,
@@ -155,12 +247,11 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
       'Resent Delivery Notification',
       'Orders',
       order.id,
-      `Sent Royal Mail Tracked dispatch email to ${order.email || 'patient'} (${tracking})`
+      `Dispatched Royal Mail Tracked update (${tracking}) — recipient contact masked`
     );
 
     setIsSendingNotification(null);
-    setNotificationSentMsg(`Royal Mail dispatch notification resent to ${order.email || 'patient'} with tracking: ${tracking}`);
-    setTimeout(() => setNotificationSentMsg(null), 4000);
+    showToast(`Royal Mail dispatch notification resent for ${order.id} (${tracking}).`);
     triggerRefresh();
   };
 
@@ -252,23 +343,56 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
     setIsProcessingRefund(false);
   };
 
-  // Save changes in Order Details Modal
+  // Save changes in Order Details Modal (auto-sets Dispatched when tracking number + link are added)
   const handleSaveOrderChanges = async () => {
     if (!selectedOrder) return;
     setIsSavingOrder(true);
     setSaveSuccessMsg(null);
 
     try {
+      const cleanTrackingNum = editTrackingNumber.trim();
+      const cleanTrackingUrl = editTrackingUrl.trim();
+
+      if (cleanTrackingUrl && !isSafeHttpUrl(cleanTrackingUrl)) {
+        setSaveSuccessMsg('Tracking link must be a valid http:// or https:// URL.');
+        setIsSavingOrder(false);
+        return;
+      }
+
+      const trackingAddedOrUpdated =
+        Boolean(cleanTrackingNum && cleanTrackingUrl) &&
+        (cleanTrackingNum !== (selectedOrder.trackingNumber || '') ||
+          cleanTrackingUrl !== (selectedOrder.trackingUrl || ''));
+
+      // Automatically transition to Dispatched when both tracking number & courier link are provided
+      let finalStatus = editStatus as OrderRecord['status'];
+      if (
+        trackingAddedOrUpdated &&
+        finalStatus !== 'Delivered' &&
+        finalStatus !== 'Cancelled' &&
+        finalStatus !== 'Out for Delivery'
+      ) {
+        finalStatus = 'Dispatched (Royal Mail Tracked)';
+      }
+
+      const isVerifyOrConfirm = finalStatus === 'Payment Verified' || finalStatus === 'Confirmed';
+      const loyaltyPoints =
+        selectedOrder.loyaltyPointsAwarded || Math.max(10, Math.round((selectedOrder.total || 0) * 2));
+
       const existingHistory = selectedOrder.trackingHistory || [];
       const updatedHistory: OrderTrackingStep[] = [...existingHistory];
 
-      const nowStr = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ', ' +
-                     new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      const nowStr =
+        new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
+        ', ' +
+        new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-      if (editStatus !== selectedOrder.status) {
+      if (finalStatus !== selectedOrder.status || trackingAddedOrUpdated) {
         updatedHistory.push({
-          title: editStatus,
-          description: `Dispensary status advanced to: ${editStatus}`,
+          title: trackingAddedOrUpdated ? 'Dispatched with Courier Tracking' : finalStatus,
+          description: trackingAddedOrUpdated
+            ? `Tracking ${cleanTrackingNum} added. Order automatically marked Dispatched.`
+            : `Dispensary status advanced to: ${finalStatus}`,
           timestamp: nowStr,
           completed: true,
           current: true
@@ -276,24 +400,40 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
       }
 
       const updates: Partial<OrderRecord> = {
-        status: editStatus as any,
-        paymentStatus: editPaymentStatus as any,
-        trackingNumber: editTrackingNumber.trim(),
+        status: finalStatus,
+        paymentStatus: (isVerifyOrConfirm ? 'Paid' : editPaymentStatus) as OrderRecord['paymentStatus'],
+        trackingNumber: cleanTrackingNum,
+        trackingUrl: cleanTrackingUrl,
         deliveryNotes: editDeliveryNotes.trim(),
-        trackingHistory: updatedHistory
+        trackingHistory: updatedHistory,
+        ...(isVerifyOrConfirm
+          ? { loyaltyPointsUnlocked: true, loyaltyPointsAwarded: loyaltyPoints }
+          : {})
       };
 
+      const mergedOrder: OrderRecord = { ...selectedOrder, ...updates };
       const success = await updateOrderInFirestore(selectedOrder.id, updates);
       if (success) {
-        setSaveSuccessMsg('Order updated in real-time database.');
+        const synced = await maybeSyncOrderToSheets(mergedOrder);
+        if (synced) {
+          await updateOrderInFirestore(selectedOrder.id, { sheetsSyncedAt: Date.now() });
+          mergedOrder.sheetsSyncedAt = Date.now();
+        }
+        setEditStatus(finalStatus);
+        if (isVerifyOrConfirm) setEditPaymentStatus('Paid');
+        setSaveSuccessMsg(
+          trackingAddedOrUpdated
+            ? `Tracking saved — order automatically set to Dispatched!${synced ? ' (Synced to Google Sheets)' : ''}`
+            : `Order updated in real-time database.${synced ? ' (Synced to Google Sheets)' : ''}`
+        );
         await logAdminActivity(
-          `Updated order status to ${editStatus}`,
+          `Updated order status to ${finalStatus}`,
           'Orders',
           selectedOrder.id,
-          `Tracking: ${editTrackingNumber}`
+          `Tracking: ${cleanTrackingNum || 'None'}`
         );
         triggerRefresh();
-        setSelectedOrder({ ...selectedOrder, ...updates });
+        setSelectedOrder(mergedOrder);
       }
     } catch (err) {
       console.error('Error saving order changes:', err);
@@ -309,24 +449,35 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
       !query ||
       order.id.toLowerCase().includes(query) ||
       order.customerName.toLowerCase().includes(query) ||
-      (order.email && order.email.toLowerCase().includes(query)) ||
-      (order.phone && order.phone.includes(query)) ||
       (order.postcode && order.postcode.toLowerCase().includes(query)) ||
       (order.trackingNumber && order.trackingNumber.toLowerCase().includes(query));
 
     let matchesStatus = true;
     if (statusFilter === 'Pending') {
-      matchesStatus = order.status === 'Order Placed & Pending Payment' || order.paymentStatus === 'Pending Verification';
+      matchesStatus =
+        order.status === 'Order Placed & Pending Payment' ||
+        order.paymentStatus === 'Pending Verification';
+    } else if (statusFilter === 'Verified') {
+      matchesStatus = order.status === 'Payment Verified';
+    } else if (statusFilter === 'Processing') {
+      matchesStatus = order.status === 'Dispensary Packaging';
+    } else if (statusFilter === 'Confirmed') {
+      matchesStatus = order.status === 'Confirmed';
+    } else if (statusFilter === 'Dispatched') {
+      matchesStatus =
+        order.status === 'Dispatched (Royal Mail Tracked)' ||
+        order.status === 'Out for Delivery';
+    } else if (statusFilter === 'Completed') {
+      matchesStatus = order.status === 'Delivered';
+    } else if (statusFilter === 'Cancelled') {
+      matchesStatus = order.status === 'Cancelled' || order.paymentStatus === 'Failed';
     } else if (statusFilter === 'Suspicious') {
       matchesStatus = !!order.isSuspicious;
     } else if (statusFilter === 'Refunds') {
-      matchesStatus = order.refundStatus === 'Requested' || order.refundStatus === 'Approved' || order.paymentStatus === 'Refunded';
-    } else if (statusFilter === 'Delivered') {
-      matchesStatus = order.status === 'Delivered';
-    } else if (statusFilter === 'Dispatched') {
-      matchesStatus = order.status === 'Dispatched (Royal Mail Tracked)' || order.status === 'Out for Delivery';
-    } else if (statusFilter === 'Verified') {
-      matchesStatus = order.status === 'Payment Verified' || order.paymentStatus === 'Paid';
+      matchesStatus =
+        order.refundStatus === 'Requested' ||
+        order.refundStatus === 'Approved' ||
+        order.paymentStatus === 'Refunded';
     }
 
     return matchesSearch && matchesStatus;
@@ -337,14 +488,18 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 shadow-sm">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-white font-serif-heading">Order Management & Verification</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-white font-serif-heading">Order Management &amp; Verification</h1>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-600/40 font-mono font-semibold">
               {orders.length} Total Orders
             </span>
+            <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-cyan-950/80 text-cyan-300 border border-cyan-600/40 font-bold">
+              <EyeOff className="w-3 h-3" />
+              <span>PII Masking ON</span>
+            </span>
           </div>
           <p className="text-xs text-emerald-400/80 mt-1">
-            Search orders by ID, verify payments, review suspicious transactions, approve refunds, and resend delivery notifications.
+            Customer phone &amp; email are fully masked everywhere. 1-click Verified/Confirmed updates live tracking, unlocks loyalty points, and auto-syncs to Google Sheets.
           </p>
         </div>
       </div>
@@ -358,7 +513,7 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
 
       {/* Search Bar & Quick Filters */}
       <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-4 space-y-3">
-        <div className="flex flex-col md:flex-row gap-3">
+        <div className="flex flex-col gap-3">
           {/* Order ID Search Field */}
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-emerald-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -366,13 +521,13 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by Order ID (e.g. REM-849201), Patient, Email, Tracking, Postcode..."
+              placeholder="Search by Order ID (e.g. REM-849201), Customer Name, Tracking No, or Postcode..."
               className="w-full bg-[#01140e] border border-emerald-800/60 rounded-xl pl-9 pr-12 py-2.5 text-xs text-white placeholder-emerald-700 focus:outline-none focus:border-emerald-500"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-emerald-500 hover:text-white"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-emerald-500 hover:text-white cursor-pointer"
               >
                 Clear
               </button>
@@ -380,20 +535,23 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
           </div>
 
           {/* Status Filter Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 custom-scrollbar">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
             {[
-              { id: 'All', label: 'All Orders' },
-              { id: 'Pending', label: 'Pending Payment' },
-              { id: 'Suspicious', label: 'Suspicious (Fraud)' },
-              { id: 'Refunds', label: 'Refund Requests' },
-              { id: 'Verified', label: 'Verified & Paid' },
+              { id: 'All', label: 'All' },
+              { id: 'Pending', label: 'Pending' },
+              { id: 'Verified', label: 'Verified' },
+              { id: 'Processing', label: 'Processing' },
+              { id: 'Confirmed', label: 'Confirmed' },
               { id: 'Dispatched', label: 'Dispatched' },
-              { id: 'Delivered', label: 'Delivered' }
+              { id: 'Completed', label: 'Completed' },
+              { id: 'Cancelled', label: 'Cancelled' },
+              { id: 'Suspicious', label: 'Suspicious' },
+              { id: 'Refunds', label: 'Refunds' }
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   statusFilter === tab.id
                     ? 'bg-emerald-600 text-white shadow-sm'
                     : 'bg-[#03261a] text-emerald-300/80 hover:text-white hover:bg-[#043323] border border-emerald-800/50'
@@ -446,13 +604,17 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
                         <div className="text-[10px] text-emerald-400/70">{order.date || 'Today'}</div>
                       </td>
 
-                      {/* Patient */}
+                      {/* Patient (Strictly Masked PII) */}
                       <td className="p-4">
                         <div className="font-semibold text-white">{order.customerName}</div>
-                        <div className="text-[10px] text-emerald-400/80 truncate max-w-[170px]">
-                          {order.city ? `${order.city}, ` : ''}{order.postcode}
+                        <div className="text-[10px] text-emerald-400/80 truncate max-w-[190px]">
+                          {[maskAddress(order.deliveryAddress), maskCity(order.city), maskPostcode(order.postcode)]
+                            .filter(Boolean)
+                            .join(', ')}
                         </div>
-                        {order.phone && <div className="text-[10px] text-emerald-500/80">{order.phone}</div>}
+                        <div className="text-[10px] text-emerald-500/70 font-mono">
+                          Tel: {maskPhone(order.phone)}
+                        </div>
                       </td>
 
                       {/* Items */}
@@ -471,8 +633,21 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
                           {order.shippingMethod || 'Royal Mail Tracked'}
                         </div>
                         {order.trackingNumber ? (
-                          <div className="font-mono text-[10px] text-cyan-300 font-bold">
-                            {order.trackingNumber}
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] text-cyan-300 font-bold">
+                              {order.trackingNumber}
+                            </span>
+                            {order.trackingUrl && isSafeHttpUrl(order.trackingUrl) && (
+                              <a
+                                href={order.trackingUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-cyan-400 hover:text-white"
+                                title="Open Courier Tracking Link"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
                           </div>
                         ) : (
                           <div className="text-[10px] text-amber-400/80">Pending Tracking</div>
@@ -515,6 +690,13 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
                           <span>{order.status}</span>
                         </span>
 
+                        {order.loyaltyPointsUnlocked && (
+                          <div className="flex items-center gap-1 text-[10px] text-emerald-300 font-semibold">
+                            <Award className="w-3 h-3 text-emerald-400" />
+                            <span>+{order.loyaltyPointsAwarded || 0} pts unlocked</span>
+                          </div>
+                        )}
+
                         {order.isSuspicious && (
                           <div className="flex items-center gap-1 text-[10px] text-purple-300 font-semibold">
                             <ShieldAlert className="w-3 h-3 text-purple-400" />
@@ -533,24 +715,62 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
                       {/* Quick Actions */}
                       <td className="p-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Verify Payment Button */}
+                          {/* 1-Click Verify Payment Button */}
                           {order.paymentStatus !== 'Paid' && (
                             <button
                               onClick={() => handleVerifyPayment(order)}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition-colors cursor-pointer"
-                              title="Verify Bank / Crypto payment"
+                              disabled={updatingStatusId === order.id}
+                              className="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                              title="1-Click Verified: updates live status, unlocks loyalty points & syncs Google Sheets"
                             >
                               <ShieldCheck className="w-3.5 h-3.5" />
                               <span>Verify</span>
                             </button>
                           )}
 
+                          {/* 1-Click Confirm Button */}
+                          {order.status !== 'Confirmed' && order.status !== 'Delivered' && order.status !== 'Cancelled' && (
+                            <button
+                              onClick={() => handleQuickStatusUpdate(order, 'Confirmed', 'Order Confirmed')}
+                              disabled={updatingStatusId === order.id}
+                              className="px-2 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-white font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                              title="1-Click Confirmed: updates live status, unlocks loyalty points & syncs Google Sheets"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Confirm</span>
+                            </button>
+                          )}
+
+                          {/* Copy Masked Summary */}
+                          <button
+                            onClick={() => handleCopyMaskedSummary(order)}
+                            className="p-1.5 rounded-lg bg-[#01140e] hover:bg-emerald-900/40 text-emerald-300 hover:text-white border border-emerald-800/40 transition-colors cursor-pointer"
+                            title="Copy Masked Order Summary (PII Hidden)"
+                          >
+                            {copiedOrderId === order.id ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+
+                          {/* WhatsApp Masked Message */}
+                          <a
+                            href={getWhatsAppMaskedHref(order)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 rounded-lg bg-[#01140e] hover:bg-emerald-900/40 text-[#25D366] hover:text-white border border-emerald-800/40 transition-colors"
+                            title="Share Masked Summary on WhatsApp"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </a>
+
                           {/* Resend Delivery Notification */}
                           <button
                             onClick={() => handleResendDeliveryNotification(order)}
                             disabled={isSendingNotification === order.id}
                             className="p-1.5 rounded-lg bg-[#01140e] hover:bg-emerald-900/40 text-emerald-400 hover:text-white border border-emerald-800/40 transition-colors cursor-pointer"
-                            title="Resend Royal Mail delivery notification email"
+                            title="Resend Royal Mail delivery notification"
                           >
                             <Send className={`w-3.5 h-3.5 ${isSendingNotification === order.id ? 'animate-spin' : ''}`} />
                           </button>
@@ -643,17 +863,17 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
               </div>
             )}
 
-            {/* Patient & Shipping Info */}
+            {/* Patient & Shipping Info (Strictly Masked PII) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#01140e] border border-emerald-900/60 rounded-xl p-4 text-xs">
               <div className="space-y-1.5">
                 <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5" />
-                  <span>Delivery Address</span>
+                  <span>Delivery Address (Masked)</span>
                 </div>
                 <div className="text-white font-bold">{selectedOrder.customerName}</div>
-                <div className="text-emerald-300/80">{selectedOrder.deliveryAddress}</div>
-                <div className="text-emerald-300/80">
-                  {selectedOrder.city ? `${selectedOrder.city}, ` : ''}{selectedOrder.postcode}
+                <div className="text-emerald-300/80 font-mono">{maskAddress(selectedOrder.deliveryAddress)}</div>
+                <div className="text-emerald-300/80 font-mono">
+                  {selectedOrder.city ? `${maskCity(selectedOrder.city)}, ` : ''}{maskPostcode(selectedOrder.postcode)}
                 </div>
                 <div className="text-emerald-400 font-medium">{selectedOrder.country || 'United Kingdom'}</div>
               </div>
@@ -661,26 +881,59 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
               <div className="space-y-1.5">
                 <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                   <CreditCard className="w-3.5 h-3.5" />
-                  <span>Contact & Payment</span>
+                  <span>Contact (Hidden) &amp; Payment</span>
                 </div>
-                {selectedOrder.email && (
-                  <div className="text-emerald-300/90 flex items-center gap-1.5">
-                    <Mail className="w-3 h-3 text-emerald-500" />
-                    <span>{selectedOrder.email}</span>
-                  </div>
-                )}
-                {selectedOrder.phone && (
-                  <div className="text-emerald-300/90 flex items-center gap-1.5">
-                    <Phone className="w-3 h-3 text-emerald-500" />
-                    <span>{selectedOrder.phone}</span>
-                  </div>
-                )}
+                <div className="text-emerald-300/90 flex items-center gap-1.5 font-mono">
+                  <Mail className="w-3 h-3 text-emerald-500" />
+                  <span>{maskEmail(selectedOrder.email)}</span>
+                </div>
+                <div className="text-emerald-300/90 flex items-center gap-1.5 font-mono">
+                  <Phone className="w-3 h-3 text-emerald-500" />
+                  <span>{maskPhone(selectedOrder.phone)}</span>
+                </div>
                 <div className="text-emerald-300/90 mt-1">
                   Payment Method: <span className="font-bold text-white capitalize">{selectedOrder.paymentMethod?.replace('_', ' ')}</span>
                 </div>
                 <div className="text-emerald-300/90">
                   Shipping Service: <span className="font-semibold text-white">{selectedOrder.shippingMethod}</span>
                 </div>
+                {selectedOrder.loyaltyPointsUnlocked && (
+                  <div className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-600/40 text-emerald-300 font-bold mt-1">
+                    <Award className="w-3 h-3 text-emerald-400" />
+                    <span>Loyalty Points Unlocked (+{selectedOrder.loyaltyPointsAwarded || 0} pts)</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 1-Click Quick Status Buttons */}
+            <div className="p-3.5 rounded-xl bg-[#01140e] border border-emerald-800/60 space-y-2">
+              <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
+                1-Click Status Update (Live Sync + Loyalty Unlock)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { label: 'Verified', status: 'Payment Verified', cls: 'bg-emerald-600 hover:bg-emerald-500 text-white' },
+                    { label: 'Confirmed', status: 'Confirmed', cls: 'bg-teal-600 hover:bg-teal-500 text-white' },
+                    { label: 'Processing', status: 'Dispensary Packaging', cls: 'bg-sky-700 hover:bg-sky-600 text-white' },
+                    { label: 'Dispatched', status: 'Dispatched (Royal Mail Tracked)', cls: 'bg-cyan-700 hover:bg-cyan-600 text-white' },
+                    { label: 'Completed', status: 'Delivered', cls: 'bg-green-700 hover:bg-green-600 text-white' },
+                    { label: 'Cancelled', status: 'Cancelled', cls: 'bg-rose-700 hover:bg-rose-600 text-white' }
+                  ] as const
+                ).map((btn) => (
+                  <button
+                    key={btn.label}
+                    type="button"
+                    disabled={updatingStatusId === selectedOrder.id}
+                    onClick={() => handleQuickStatusUpdate(selectedOrder, btn.status, btn.label)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${btn.cls} ${
+                      selectedOrder.status === btn.status ? 'ring-2 ring-white/70' : ''
+                    }`}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -746,7 +999,7 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
               </div>
             </div>
 
-            {/* Status Editing Controls */}
+            {/* Status & Courier Tracking Editing Controls */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-[#01140e] border border-emerald-800/60 text-xs">
               <div>
                 <label className="block font-medium text-emerald-300 mb-1">Dispensary Fulfillment Status:</label>
@@ -755,12 +1008,13 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
                   onChange={(e) => setEditStatus(e.target.value)}
                   className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2 text-white focus:outline-none"
                 >
-                  <option value="Order Placed & Pending Payment">Order Placed & Pending Payment</option>
+                  <option value="Order Placed & Pending Payment">Order Placed &amp; Pending Payment</option>
                   <option value="Payment Verified">Payment Verified</option>
-                  <option value="Dispensary Packaging">Dispensary Packaging</option>
+                  <option value="Confirmed">Confirmed</option>
+                  <option value="Dispensary Packaging">Dispensary Packaging (Processing)</option>
                   <option value="Dispatched (Royal Mail Tracked)">Dispatched (Royal Mail Tracked)</option>
                   <option value="Out for Delivery">Out for Delivery</option>
-                  <option value="Delivered">Delivered</option>
+                  <option value="Delivered">Delivered (Completed)</option>
                   <option value="Cancelled">Cancelled</option>
                 </select>
               </div>
@@ -779,28 +1033,71 @@ export const OrdersSection: React.FC<OrdersSectionProps> = ({
                 </select>
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="block font-medium text-emerald-300 mb-1">Royal Mail Tracking Number:</label>
+              <div>
+                <label className="block font-medium text-emerald-300 mb-1">Courier Tracking Number:</label>
                 <input
                   type="text"
                   value={editTrackingNumber}
                   onChange={(e) => setEditTrackingNumber(e.target.value)}
                   placeholder="GB-RM-928401928UK"
-                  className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2 text-white font-mono focus:outline-none"
+                  className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2 text-white font-mono focus:outline-none focus:border-emerald-400"
                 />
+              </div>
+
+              <div>
+                <label className="block font-medium text-emerald-300 mb-1 flex items-center gap-1">
+                  <Link2 className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Courier Tracking Link (Auto-Dispatches):</span>
+                </label>
+                <input
+                  type="url"
+                  value={editTrackingUrl}
+                  onChange={(e) => setEditTrackingUrl(e.target.value)}
+                  placeholder="https://www.royalmail.com/track-your-item#/..."
+                  className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2 text-white font-mono text-[11px] focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              <div className="sm:col-span-2 text-[10px] text-cyan-300/80">
+                Adding both a courier tracking number and tracking link automatically changes status to <strong>Dispatched (Royal Mail Tracked)</strong> when saved.
               </div>
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-between pt-3 border-t border-emerald-800/40">
-              <button
-                type="button"
-                onClick={() => onViewInvoice(selectedOrder)}
-                className="px-3.5 py-2 rounded-xl bg-[#01140e] hover:bg-[#03261a] border border-emerald-800/60 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>View Invoice</span>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-emerald-800/40">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyMaskedSummary(selectedOrder)}
+                  className="px-3 py-2 rounded-xl bg-[#01140e] hover:bg-[#03261a] border border-emerald-800/60 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedOrderId === selectedOrder.id ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>Copy Summary</span>
+                </button>
+
+                <a
+                  href={getWhatsAppMaskedHref(selectedOrder)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-xl bg-[#01140e] hover:bg-[#03261a] border border-emerald-800/60 text-[#25D366] text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp (Masked)</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => onViewInvoice(selectedOrder)}
+                  className="px-3 py-2 rounded-xl bg-[#01140e] hover:bg-[#03261a] border border-emerald-800/60 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Invoice</span>
+                </button>
+              </div>
 
               <div className="flex items-center gap-2">
                 <button

@@ -24,10 +24,17 @@ import {
   Minus,
   Check,
   FileCode,
-  DollarSign
+  DollarSign,
+  RotateCcw
 } from 'lucide-react';
 import { MedicineProduct, ProductCategory, ProductPackOption, StaffRole } from '../../types';
-import { saveProductToFirestore, deleteProductFromFirestore, logAdminActivity } from '../../lib/firestoreService';
+import {
+  saveProductToFirestore,
+  deleteProductFromFirestore,
+  restoreDefaultCatalogToFirestore,
+  logAdminActivity
+} from '../../lib/firestoreService';
+import { isSafeHttpUrl } from '../../utils/piiMasking';
 
 interface ProductsSectionProps {
   products: MedicineProduct[];
@@ -74,6 +81,16 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
   // Delete confirmation modal state
   const [deleteCandidate, setDeleteCandidate] = useState<MedicineProduct | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Restore default catalog modal state
+  const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [isRestoringCatalog, setIsRestoringCatalog] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const flashBanner = (type: 'success' | 'error', text: string) => {
+    setStatusBanner({ type, text });
+    setTimeout(() => setStatusBanner(null), 4000);
+  };
 
   // Active form tab in modal: 'general' | 'denominations' | 'regional'
   const [modalTab, setModalTab] = useState<'general' | 'denominations' | 'regional'>('general');
@@ -203,7 +220,7 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
 
   const handleRemoveDenomination = (index: number) => {
     if (packOptions.length <= 1) {
-      alert('Product must have at least one pack denomination tier.');
+      setSaveMessage('Product must have at least one pack denomination tier.');
       return;
     }
     const updated = packOptions.filter((_, i) => i !== index);
@@ -214,7 +231,7 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
   const toggleRegion = (region: string) => {
     if (regionalAvailability.includes(region)) {
       if (regionalAvailability.length === 1) {
-        alert('Product must be available in at least one region.');
+        setSaveMessage('Product must be available in at least one region.');
         return;
       }
       setRegionalAvailability(regionalAvailability.filter((r) => r !== region));
@@ -299,7 +316,11 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      alert('Please provide a medication name.');
+      setSaveMessage('Please provide a medication name.');
+      return;
+    }
+    if (imageUrl.trim() && !isSafeHttpUrl(imageUrl.trim()) && !imageUrl.trim().startsWith('/')) {
+      setSaveMessage('Display image must be a valid http(s) URL or relative path.');
       return;
     }
 
@@ -345,7 +366,7 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
           'Mild sedation or relaxation',
           'Lightheadedness'
         ],
-        imageUrl: imageUrl.trim() || editingProduct?.imageUrl,
+        imageUrl: imageUrl.trim(),
         deliveryEstimate: 'Guaranteed Next-Day Delivery via Royal Mail Tracked',
         prescriptionRequired,
         batchNumber: batchNumber.trim(),
@@ -369,13 +390,35 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
           onProductsUpdated();
         }, 600);
       } else {
-        alert('Failed to save product in database.');
+        setSaveMessage('Failed to save product in database.');
       }
     } catch (err) {
       console.error('Error saving product:', err);
-      alert('An unexpected error occurred while saving.');
+      setSaveMessage('An unexpected error occurred while saving.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleRestoreDefaultCatalog = async () => {
+    setIsRestoringCatalog(true);
+    try {
+      const ok = await restoreDefaultCatalogToFirestore();
+      if (ok) {
+        await logAdminActivity(
+          'Restored Default Product Catalog',
+          'Products',
+          'All Default Medicines',
+          'Re-synced default catalog & pack tiers to Firestore cloud'
+        );
+        setShowRestoreModal(false);
+        flashBanner('success', 'Default medication catalog restored and synced to live cloud store.');
+        onProductsUpdated();
+      } else {
+        flashBanner('error', 'Failed to restore default catalog to Firestore.');
+      }
+    } finally {
+      setIsRestoringCatalog(false);
     }
   };
 
@@ -392,9 +435,10 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
           `Removed SKU: ${deleteCandidate.sku}`
         );
         setDeleteCandidate(null);
+        flashBanner('success', `Deleted "${deleteCandidate.name}" from catalog.`);
         onProductsUpdated();
       } else {
-        alert('Could not delete product.');
+        flashBanner('error', 'Could not delete product.');
       }
     } finally {
       setIsDeleting(false);
@@ -436,14 +480,41 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={openAddModal}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer shrink-0"
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>Add New Product</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            onClick={() => setShowRestoreModal(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#03261a] hover:bg-[#053625] text-emerald-300 hover:text-white border border-emerald-700/60 text-xs font-semibold transition-all cursor-pointer"
+            title="Restore default product catalog and sync to Firestore"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Restore Default Catalog</span>
+          </button>
+          <button
+            onClick={openAddModal}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Add New Product</span>
+          </button>
+        </div>
       </div>
+
+      {statusBanner && (
+        <div
+          className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
+            statusBanner.type === 'success'
+              ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300'
+              : 'bg-rose-950/90 border-rose-500/60 text-rose-300'
+          }`}
+        >
+          {statusBanner.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          )}
+          <span>{statusBanner.text}</span>
+        </div>
+      )}
 
       {/* Search and Filters Bar */}
       <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -769,7 +840,7 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
                     </div>
 
                     <div>
-                      <label className="block font-semibold text-emerald-300 mb-1">Base Price (1 Strip - £) <span className="text-rose-400">*</span>:</label>
+                      <label className="block font-semibold text-emerald-300 mb-1">Offer / Sale Price (1 Strip - £) <span className="text-rose-400">*</span>:</label>
                       <input
                         type="number"
                         step="0.01"
@@ -782,7 +853,7 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
                     </div>
 
                     <div>
-                      <label className="block font-semibold text-emerald-300 mb-1">Compare Price (£):</label>
+                      <label className="block font-semibold text-emerald-300 mb-1">Regular Price (Strike-through £):</label>
                       <input
                         type="number"
                         step="0.01"
@@ -848,6 +919,45 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
                       placeholder="Pharmacology, formulation, and indication..."
                       className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
                     />
+                  </div>
+
+                  {/* Display Image Set / Preview / Delete */}
+                  <div className="p-3.5 rounded-xl bg-[#01140e] border border-emerald-800/60 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="font-semibold text-emerald-300 flex items-center gap-1.5">
+                        <ImageIcon className="w-4 h-4 text-emerald-400" />
+                        <span>Display Image URL</span>
+                      </label>
+                      {imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setImageUrl('')}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 text-[11px] font-semibold border border-rose-800/50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Delete Image</span>
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://example.com/product-image.jpg or /images/pack.jpg"
+                      className="w-full bg-[#021811] border border-emerald-700 rounded-xl p-2 text-white font-mono text-[11px] focus:outline-none focus:border-emerald-400"
+                    />
+                    {imageUrl && (isSafeHttpUrl(imageUrl) || imageUrl.startsWith('/')) && (
+                      <div className="flex items-center gap-3 pt-1">
+                        <img
+                          src={imageUrl}
+                          alt={name || 'Product preview'}
+                          className="w-16 h-16 rounded-xl object-cover border border-emerald-700/60 bg-slate-900"
+                        />
+                        <span className="text-[11px] text-emerald-400/80">
+                          Live storefront display preview. Click &ldquo;Delete Image&rdquo; to clear.
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-3 p-3 bg-[#01140e] border border-emerald-800/60 rounded-xl">
@@ -1112,6 +1222,41 @@ export const ProductsSection: React.FC<ProductsSectionProps> = ({
                   {isImportingCodes ? 'Importing...' : 'Import Codes'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Restore Default Catalog Confirmation Modal */}
+      {showRestoreModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="bg-[#021811] border border-emerald-600/50 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-950 border border-emerald-700/60 flex items-center justify-center shrink-0">
+                <RotateCcw className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">Restore Default Catalog &amp; Sync</h3>
+                <p className="text-[11px] text-emerald-400/80">Re-sync built-in products &amp; pricing tiers to Firestore.</p>
+              </div>
+            </div>
+            <p className="text-xs text-emerald-200/90 leading-relaxed bg-[#01140e] p-3 rounded-xl border border-emerald-800/50">
+              This will restore all default PureSleep Pharma medicines, pack denominations, and stock defaults directly to the live cloud database. Custom products with different IDs will be kept.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                onClick={() => setShowRestoreModal(false)}
+                className="px-4 py-2 rounded-xl bg-[#03261a] hover:bg-[#043323] text-emerald-300 text-xs font-semibold border border-emerald-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRestoreDefaultCatalog}
+                disabled={isRestoringCatalog}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md cursor-pointer disabled:opacity-50"
+              >
+                {isRestoringCatalog ? 'Syncing to Cloud...' : 'Restore & Sync Now'}
+              </button>
             </div>
           </div>
         </div>

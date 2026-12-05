@@ -6,7 +6,8 @@ import {
   ProductPackOption, 
   CartItem, 
   CouponDiscount, 
-  OrderRecord 
+  OrderRecord,
+  StoreSettings
 } from './types';
 import { REST_EASY_PRODUCTS } from './data/medicineCatalog';
 import { 
@@ -21,7 +22,9 @@ import {
   loadCartFromFirestore, 
   getDeviceId,
   listenToProductsFromFirestore,
-  getProductsFromFirestore
+  getProductsFromFirestore,
+  listenToStoreSettingsFromFirestore,
+  DEFAULT_STORE_SETTINGS
 } from './lib/firestoreService';
 
 // Components
@@ -63,17 +66,26 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price-low' | 'price-high' | 'rating'>('featured');
 
-  // Dynamic Products State synchronized from Firebase Firestore
+  // Dynamic Products & Live Store Settings synchronized from Firebase Firestore
   const [products, setProducts] = useState<MedicineProduct[]>(REST_EASY_PRODUCTS);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
 
-  // Subscribe to real-time Products in Firestore
+  // Subscribe to real-time Products & Settings in Firestore
   useEffect(() => {
-    const unsubscribe = listenToProductsFromFirestore((liveProducts) => {
+    const unsubscribeProducts = listenToProductsFromFirestore((liveProducts) => {
       if (liveProducts && liveProducts.length > 0) {
         setProducts(liveProducts);
       }
     });
-    return () => unsubscribe();
+    const unsubscribeSettings = listenToStoreSettingsFromFirestore((liveSettings) => {
+      if (liveSettings) {
+        setStoreSettings(liveSettings);
+      }
+    });
+    return () => {
+      unsubscribeProducts();
+      unsubscribeSettings();
+    };
   }, []);
 
   // Modals & Active Selections
@@ -175,9 +187,9 @@ export function App() {
     return getTabSEOMetadata(activeTab);
   }, [quickViewProduct, activeTab, selectedCategory]);
 
-  // Initialize Firestore collections with updated 1-Strip Catalog & live records
+  // Initialize Firestore collections only if empty (preserves live Admin Panel edits)
   useEffect(() => {
-    seedInitialFirestoreData(true).catch(err => {
+    seedInitialFirestoreData(false).catch(err => {
       console.warn('Initial Firestore seeding check:', err);
     });
   }, []);
@@ -449,6 +461,8 @@ export function App() {
                         product={product}
                         onAddToCart={handleAddToCart}
                         onQuickView={(p) => setQuickViewProduct(p)}
+                        hidePrice={Boolean(storeSettings.hideProductPrices)}
+                        hideStockCount={Boolean(storeSettings.hideStockCounts)}
                       />
                     ))}
                   </div>
@@ -540,6 +554,7 @@ export function App() {
         onToggleAutoRefill={handleToggleAutoRefill}
         appliedCoupon={appliedCoupon}
         onApplyCoupon={setAppliedCoupon}
+        storeSettings={storeSettings}
         onProceedToCheckout={() => {
           setIsCartOpen(false);
           setIsCheckoutOpen(true);
@@ -552,6 +567,7 @@ export function App() {
         onClose={() => setIsCheckoutOpen(false)}
         cartItems={cartItems}
         appliedCoupon={appliedCoupon}
+        storeSettings={storeSettings}
         onOrderCreated={handleOrderCreated}
         onViewInvoice={(order) => {
           setIsCheckoutOpen(false);

@@ -20,7 +20,9 @@ import {
   ExternalLink,
   PoundSterling,
   Users,
-  Shield
+  Shield,
+  Cloud,
+  CloudOff
 } from 'lucide-react';
 import { AdminMenuKey, StaffRole } from '../../types';
 import { canAccessTab, ROLE_PERMISSIONS } from '../../utils/staffPermissions';
@@ -40,7 +42,10 @@ export interface AdminSidebarProps {
   onLockSession?: () => void;
   onExitToStore?: () => void;
   onBackToStore?: () => void;
+  onExitAndLogout?: () => void;
   currentUserRole?: StaffRole;
+  syncStatus?: 'in-sync' | 'syncing' | 'offline';
+  lastSyncedAt?: string;
 }
 
 interface MenuItemConfig {
@@ -64,11 +69,18 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onLockSession,
   onExitToStore,
   onBackToStore,
-  currentUserRole = 'Super Admin'
+  onExitAndLogout,
+  currentUserRole = 'Super Admin',
+  syncStatus = 'in-sync',
+  lastSyncedAt
 }) => {
   const isMobileOpen = mobileOpen ?? isOpenMobile ?? false;
   const lockHandler = onLockAdmin || onLockSession || (() => {});
-  const exitHandler = onExitToStore || onBackToStore || (() => {});
+  const exitHandler = onExitAndLogout || (() => {
+    lockHandler();
+    const goStore = onExitToStore || onBackToStore;
+    if (goStore) goStore();
+  });
   const pendingCount = ordersCount?.pending ?? pendingOrdersCount;
   const totalOrdersCount = ordersCount?.total ?? 0;
 
@@ -185,8 +197,36 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </button>
         </div>
 
+        {/* Live Cloud Sync Badge (Top-Left) */}
+        <div className="px-4 py-2 bg-[#011811] border-b border-emerald-900/50 flex items-center justify-between text-[11px]">
+          <div className="flex items-center gap-2">
+            {syncStatus === 'in-sync' && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold text-[10px]">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <Cloud className="w-3 h-3 text-emerald-400" />
+                <span>In-Sync</span>
+              </span>
+            )}
+            {syncStatus === 'syncing' && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold text-[10px]">
+                <RefreshCw className="w-3 h-3 text-amber-400 animate-spin" />
+                <span>Syncing...</span>
+              </span>
+            )}
+            {syncStatus === 'offline' && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 font-bold text-[10px]">
+                <CloudOff className="w-3 h-3 text-rose-400" />
+                <span>Offline</span>
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] font-mono text-emerald-500/90" title="Last Firestore cloud sync">
+            {lastSyncedAt || 'Live DB'}
+          </span>
+        </div>
+
         {/* Active Role Indicator */}
-        <div className="px-4 py-2.5 bg-[#021b13] border-b border-emerald-900/40 flex items-center justify-between text-[11px]">
+        <div className="px-4 py-2 bg-[#021b13] border-b border-emerald-900/40 flex items-center justify-between text-[11px]">
           <div className="flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="text-white font-semibold truncate max-w-[120px]">{currentUserRole}</span>
@@ -240,18 +280,18 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       {/* Bottom Footer Actions */}
       <div className="p-3 border-t border-emerald-800/40 bg-[#011811] space-y-2">
         <button
-          onClick={exitHandler}
+          onClick={lockHandler}
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-[#03261a] hover:bg-[#053323] text-emerald-300 hover:text-white border border-emerald-700/40 transition-colors cursor-pointer"
         >
-          <ExternalLink className="w-3.5 h-3.5" />
-          <span>Back to Patient Store</span>
+          <Lock className="w-3.5 h-3.5" />
+          <span>Lock Screen</span>
         </button>
         <button
-          onClick={lockHandler}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 hover:text-rose-100 border border-rose-800/40 transition-colors cursor-pointer"
+          onClick={exitHandler}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 hover:text-white border border-rose-700/50 transition-colors cursor-pointer shadow-sm"
         >
-          <Lock className="w-3.5 h-3.5" />
-          <span>Lock Admin Session</span>
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Exit &amp; Auto-Logout</span>
         </button>
       </div>
     </div>

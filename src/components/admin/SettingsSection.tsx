@@ -15,8 +15,16 @@ import {
   RefreshCw,
   Phone,
   Mail,
-  MapPin
+  MapPin,
+  Smartphone,
+  EyeOff,
+  FileSpreadsheet,
+  Copy,
+  Check,
+  Code2,
+  KeyRound
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { StoreSettings, AuditLogEntry } from '../../types';
 import {
   saveStoreSettingsToFirestore,
@@ -24,6 +32,12 @@ import {
   logAdminActivity,
   seedInitialFirestoreData
 } from '../../lib/firestoreService';
+import { generateBase32Secret, buildOtpAuthUri, verifyTotpCode } from '../../utils/totp';
+import {
+  GOOGLE_APPS_SCRIPT_TEMPLATE,
+  testGoogleSheetsWebhook,
+  validateAppsScriptUrl
+} from '../../utils/googleSheetsSync';
 
 interface SettingsSectionProps {
   settings: StoreSettings;
@@ -58,11 +72,40 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   const [cryptoUsdtWallet, setCryptoUsdtWallet] = useState(settings.cryptoUsdtWallet || 'TYZ9xL7p89kQW3m2VBNm71xK8fLq9J');
   const [cryptoBtcWallet, setCryptoBtcWallet] = useState(settings.cryptoBtcWallet || 'bc1q9pxm2k89vwl7zqp08m3xl09n71v');
 
-  // Security PIN
+  // Delivery terms
+  const [deliveryTermsText, setDeliveryTermsText] = useState(
+    settings.deliveryTermsText ||
+      'Royal Mail Tracked 24 Express next-day UK delivery in 100% plain discreet packaging. Dispatched within 2–4 hours of payment verification.'
+  );
+
+  // Display & Pricing Visibility + Bank Transfer mode
+  const [hideProductPrices, setHideProductPrices] = useState(Boolean(settings.hideProductPrices));
+  const [hideStockCounts, setHideStockCounts] = useState(Boolean(settings.hideStockCounts));
+  const [showBankTransferDetails, setShowBankTransferDetails] = useState(
+    settings.showBankTransferDetails !== false
+  );
+
+  // Google Sheets Sync
+  const [googleSheetsWebhookUrl, setGoogleSheetsWebhookUrl] = useState(settings.googleSheetsWebhookUrl || '');
+  const [googleSheetsAutoSync, setGoogleSheetsAutoSync] = useState(Boolean(settings.googleSheetsAutoSync));
+  const [isTestingSheets, setIsTestingSheets] = useState(false);
+  const [sheetsStatus, setSheetsStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showAppsScript, setShowAppsScript] = useState(false);
+  const [copiedScript, setCopiedScript] = useState(false);
+
+  // Security PIN & Google Authenticator (2FA)
   const [currentPin, setCurrentPin] = useState(settings.adminPin || '2026');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
+
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(Boolean(settings.twoFactorEnabled));
+  const [twoFactorSecret, setTwoFactorSecret] = useState(settings.twoFactorSecret || '');
+  const [pendingSecret, setPendingSecret] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [verifyCodeInput, setVerifyCodeInput] = useState('');
+  const [twoFaStatus, setTwoFaStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copiedSecret, setCopiedSecret] = useState(false);
 
   // Saving states
   const [isSaving, setIsSaving] = useState(false);
@@ -96,46 +139,150 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
     }
   };
 
+  // Generate client-local QR code whenever pendingSecret changes (secret never leaves the browser)
+  useEffect(() => {
+    if (!pendingSecret) {
+      setQrDataUrl(null);
+      return;
+    }
+    const uri = buildOtpAuthUri(pendingSecret, contactEmail || 'admin@puresleeppharma.co.uk', 'PureSleep Pharma');
+    QRCode.toDataURL(uri, {
+      width: 192,
+      margin: 2,
+      color: { dark: '#01140e', light: '#ffffff' }
+    })
+      .then((url) => setQrDataUrl(url))
+      .catch(() => setQrDataUrl(null));
+  }, [pendingSecret, contactEmail]);
+
+  const handleStart2FASetup = () => {
+    setTwoFaStatus(null);
+    setVerifyCodeInput('');
+    setPendingSecret(generateBase32Secret(20));
+  };
+
+  const handleConfirmEnable2FA = async () => {
+    if (!pendingSecret) return;
+    const valid = await verifyTotpCode(pendingSecret, verifyCodeInput);
+    if (!valid) {
+      setTwoFaStatus({
+        ok: false,
+        text: 'Incorrect 6-digit code. Scan the QR code in Google Authenticator and enter the latest code.'
+      });
+      return;
+    }
+
+    const updated: StoreSettings = {
+      ...settings,
+      twoFactorEnabled: true,
+      twoFactorSecret: pendingSecret
+    };
+    const ok = await saveStoreSettingsToFirestore(updated);
+    if (ok) {
+      setTwoFactorEnabled(true);
+      setTwoFactorSecret(pendingSecret);
+      setPendingSecret(null);
+      setVerifyCodeInput('');
+      onSettingsUpdated(updated);
+      setTwoFaStatus({
+        ok: true,
+        text: 'Google Authenticator (2FA) is now ENABLED for admin logins.'
+      });
+      await logAdminActivity('Enabled Google Authenticator (2FA)', 'Settings', 'Admin Security');
+      loadLogs();
+    }
+  };
+
+  const handleDisable2FA = async () => {
+    const updated: StoreSettings = {
+      ...settings,
+      twoFactorEnabled: false,
+      twoFactorSecret: ''
+    };
+    const ok = await saveStoreSettingsToFirestore(updated);
+    if (ok) {
+      setTwoFactorEnabled(false);
+      setTwoFactorSecret('');
+      setPendingSecret(null);
+      onSettingsUpdated(updated);
+      setTwoFaStatus({ ok: true, text: 'Google Authenticator (2FA) has been disabled.' });
+      await logAdminActivity('Disabled Google Authenticator (2FA)', 'Settings', 'Admin Security');
+      loadLogs();
+    }
+  };
+
+  const handleTestSheetsWebhook = async () => {
+    setIsTestingSheets(true);
+    setSheetsStatus(null);
+    const res = await testGoogleSheetsWebhook(googleSheetsWebhookUrl);
+    setSheetsStatus({ ok: res.ok, text: res.message });
+    setIsTestingSheets(false);
+  };
+
   const handleSaveAllSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
     setSaveSuccessMsg(null);
     setPinError(null);
 
-    // Validate PIN update if attempted
+    // Validate PIN update if attempted (4 to 8 numeric digits)
     let effectivePin = currentPin;
     if (newPin.trim()) {
-      if (newPin.trim().length !== 4 || !/^\d+$/.test(newPin.trim())) {
-        setPinError('New PIN must be exactly 4 numeric digits.');
+      if (!/^\d{4,8}$/.test(newPin.trim())) {
+        setPinError('New passcode must be 4 to 8 numeric digits.');
         setIsSaving(false);
         return;
       }
       if (newPin.trim() !== confirmPin.trim()) {
-        setPinError('New PIN and confirmation PIN do not match.');
+        setPinError('New passcode and confirmation passcode do not match.');
         setIsSaving(false);
         return;
       }
       effectivePin = newPin.trim();
     }
 
+    const trimmedWebhook = googleSheetsWebhookUrl.trim();
+    if (trimmedWebhook) {
+      const check = validateAppsScriptUrl(trimmedWebhook);
+      if (!check.valid) {
+        setPinError(`Google Sheets Sync URL error: ${check.reason}`);
+        setIsSaving(false);
+        return;
+      }
+    }
+
     const updated: StoreSettings = {
+      ...settings,
       storeName: storeName.trim(),
       licenseNumber: licenseNumber.trim(),
       contactEmail: contactEmail.trim(),
       contactPhone: contactPhone.trim(),
       whatsappNumber: whatsappNumber.trim(),
       physicalAddress: physicalAddress.trim(),
+      tracked48Fee: Number(shippingTracked48Fee) || 0,
       shippingTracked48Fee: Number(shippingTracked48Fee) || 0,
+      tracked24Fee: Number(shippingTracked24Fee) || 0,
       shippingTracked24Fee: Number(shippingTracked24Fee) || 0,
+      specialDeliveryFee: Number(shippingSpecialDeliveryFee) || 0,
       shippingSpecialDeliveryFee: Number(shippingSpecialDeliveryFee) || 0,
       freeShippingThreshold: Number(freeShippingThreshold) || 0,
+      deliveryTermsText: deliveryTermsText.trim(),
       bankName: bankName.trim(),
       accountName: accountName.trim(),
       sortCode: sortCode.trim(),
       accountNumber: accountNumber.trim(),
       cryptoUsdtWallet: cryptoUsdtWallet.trim(),
+      cryptoUsdtTrc20: cryptoUsdtWallet.trim(),
       cryptoBtcWallet: cryptoBtcWallet.trim(),
-      adminPin: effectivePin
+      cryptoBtcAddress: cryptoBtcWallet.trim(),
+      adminPin: effectivePin,
+      twoFactorEnabled,
+      twoFactorSecret,
+      hideProductPrices,
+      hideStockCounts,
+      showBankTransferDetails,
+      googleSheetsWebhookUrl: trimmedWebhook,
+      googleSheetsAutoSync
     };
 
     try {
@@ -144,7 +291,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       setCurrentPin(effectivePin);
       setNewPin('');
       setConfirmPin('');
-      setSaveSuccessMsg('Dispensary settings updated successfully in Firestore.');
+      setSaveSuccessMsg('Dispensary settings synced live to Firestore.');
       await logAdminActivity(
         'Updated dispensary configurations & settings',
         'Settings',
@@ -346,6 +493,73 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               />
             </div>
           </div>
+
+          <div className="text-xs">
+            <label className="block font-semibold text-emerald-300 mb-1">
+              UK Delivery Terms &amp; Dispatch Text (Displayed at Checkout):
+            </label>
+            <textarea
+              rows={2}
+              value={deliveryTermsText}
+              onChange={(e) => setDeliveryTermsText(e.target.value)}
+              className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white focus:outline-none focus:border-emerald-400"
+            />
+          </div>
+        </div>
+
+        {/* Section 2B: Display & Pricing Visibility + Bank Transfer Mode */}
+        <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-4">
+          <div className="flex items-center gap-2 text-white font-bold text-sm border-b border-emerald-900/60 pb-3">
+            <EyeOff className="w-4 h-4 text-emerald-400" />
+            <span>Display &amp; Pricing Visibility / Checkout Mode</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <label className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-[#01140e] border border-emerald-800/60 cursor-pointer">
+              <div>
+                <div className="font-bold text-white">Hide Product Prices</div>
+                <div className="text-[11px] text-emerald-400/75 mt-0.5">
+                  Hide £ prices on public product cards &amp; quick view.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={hideProductPrices}
+                onChange={(e) => setHideProductPrices(e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded text-emerald-500 cursor-pointer shrink-0"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-[#01140e] border border-emerald-800/60 cursor-pointer">
+              <div>
+                <div className="font-bold text-white">Hide Stock Counts</div>
+                <div className="text-[11px] text-emerald-400/75 mt-0.5">
+                  Hide numeric stock quantities on the public store.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={hideStockCounts}
+                onChange={(e) => setHideStockCounts(e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded text-emerald-500 cursor-pointer shrink-0"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-[#01140e] border border-cyan-800/60 cursor-pointer">
+              <div>
+                <div className="font-bold text-white">Bank Transfer Details</div>
+                <div className="text-[11px] text-emerald-400/75 mt-0.5">
+                  ON = show direct bank info. OFF = private WhatsApp / Telegram mode.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={showBankTransferDetails}
+                onChange={(e) => setShowBankTransferDetails(e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded text-cyan-500 cursor-pointer shrink-0"
+              />
+            </label>
+          </div>
         </div>
 
         {/* Section 3: Payment Accounts */}
@@ -418,23 +632,23 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
           </div>
         </div>
 
-        {/* Section 4: Admin Security PIN */}
-        <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-4">
+        {/* Section 4: Admin Security Passcode & Google Authenticator (2FA) */}
+        <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-5">
           <div className="flex items-center gap-2 text-white font-bold text-sm border-b border-emerald-900/60 pb-3">
             <Lock className="w-4 h-4 text-rose-400" />
-            <span>Admin Portal Security PIN Code</span>
+            <span>Admin Passcode &amp; Google Authenticator (2FA)</span>
           </div>
 
           <p className="text-xs text-emerald-400/80">
-            A 4-digit numeric code protects the dispensary admin dashboard when locked. Default PIN is <strong className="text-white font-mono">2026</strong>.
+            Protect the admin portal with a 4–8 digit numeric passcode. Sessions stay active only in the open browser tab and auto-logout on reload, tab close, or Exit.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs max-w-md">
             <div>
-              <label className="block font-semibold text-emerald-300 mb-1">New 4-Digit PIN:</label>
+              <label className="block font-semibold text-emerald-300 mb-1">New Passcode (4–8 digits):</label>
               <input
                 type="password"
-                maxLength={4}
+                maxLength={8}
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value)}
                 placeholder="Leave blank to keep current"
@@ -443,16 +657,234 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-emerald-300 mb-1">Confirm New PIN:</label>
+              <label className="block font-semibold text-emerald-300 mb-1">Confirm New Passcode:</label>
               <input
                 type="password"
-                maxLength={4}
+                maxLength={8}
                 value={confirmPin}
                 onChange={(e) => setConfirmPin(e.target.value)}
-                placeholder="Confirm 4 digits"
+                placeholder="Confirm passcode"
                 className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono text-center tracking-widest focus:outline-none focus:border-emerald-400"
               />
             </div>
+          </div>
+
+          {/* Google Authenticator 2FA Setup Card */}
+          <div className="p-4 rounded-xl bg-[#01140e] border border-emerald-800/60 space-y-3 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-emerald-400" />
+                <span className="font-bold text-white">Google Authenticator (2FA / TOTP)</span>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    twoFactorEnabled
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-slate-800 text-slate-300 border border-slate-700'
+                  }`}
+                >
+                  {twoFactorEnabled ? 'ENABLED' : 'OFF'}
+                </span>
+              </div>
+              {twoFactorEnabled ? (
+                <button
+                  type="button"
+                  onClick={handleDisable2FA}
+                  className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-800 text-rose-200 border border-rose-700/50 text-[11px] font-bold cursor-pointer"
+                >
+                  Disable 2FA
+                </button>
+              ) : (
+                !pendingSecret && (
+                  <button
+                    type="button"
+                    onClick={handleStart2FASetup}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Set Up Google Authenticator</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            {twoFaStatus && (
+              <div
+                className={`p-2.5 rounded-lg border text-[11px] ${
+                  twoFaStatus.ok
+                    ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                    : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
+                }`}
+              >
+                {twoFaStatus.text}
+              </div>
+            )}
+
+            {pendingSecret && (
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-2 border-t border-emerald-900/60 items-center">
+                <div className="sm:col-span-4 flex flex-col items-center gap-2">
+                  {qrDataUrl && (
+                    <img
+                      src={qrDataUrl}
+                      alt="Google Authenticator QR Code"
+                      className="w-40 h-40 rounded-xl bg-white p-2 border border-emerald-700"
+                    />
+                  )}
+                  <span className="text-[10px] text-emerald-400/80 text-center">
+                    Generated locally in browser
+                  </span>
+                </div>
+                <div className="sm:col-span-8 space-y-3">
+                  <div>
+                    <div className="text-[11px] font-semibold text-emerald-300 mb-1">
+                      1. Scan QR code or enter setup key manually:
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-[#021811] border border-emerald-800 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-white break-all select-all">
+                        {pendingSecret}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(pendingSecret);
+                          setCopiedSecret(true);
+                          setTimeout(() => setCopiedSecret(false), 2000);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#03261a] text-emerald-300 border border-emerald-700/60 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        {copiedSecret ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedSecret ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold text-emerald-300 mb-1">
+                      2. Enter the 6-digit code from Google Authenticator to activate:
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={verifyCodeInput}
+                        onChange={(e) => setVerifyCodeInput(e.target.value.replace(/\D/g, ''))}
+                        placeholder="123456"
+                        className="w-36 bg-[#021811] border border-emerald-700 rounded-lg p-2 text-white font-mono text-center tracking-widest focus:outline-none focus:border-emerald-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleConfirmEnable2FA}
+                        disabled={verifyCodeInput.length !== 6}
+                        className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-40"
+                      >
+                        Verify &amp; Enable 2FA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingSecret(null)}
+                        className="px-2.5 py-2 rounded-lg bg-[#03261a] text-slate-300 text-[11px] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Section 5: Google Sheets Real-Time Sync */}
+        <div className="bg-[#021811] border border-emerald-800/40 rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-emerald-900/60 pb-3">
+            <div className="flex items-center gap-2 text-white font-bold text-sm">
+              <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+              <span>Google Sheets Real-Time Order Sync (Deduplicated)</span>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-emerald-300 font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={googleSheetsAutoSync}
+                onChange={(e) => setGoogleSheetsAutoSync(e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-500"
+              />
+              <span>Auto-Sync Orders</span>
+            </label>
+          </div>
+
+          <p className="text-xs text-emerald-400/80">
+            Automatically sends new orders and status updates to your Google Sheet using Order ID upsert so duplicates are never created. Customer phone and email are sent masked.
+          </p>
+
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block font-semibold text-emerald-300 mb-1">
+                Google Apps Script Web App URL (HTTPS):
+              </label>
+              <input
+                type="url"
+                value={googleSheetsWebhookUrl}
+                onChange={(e) => setGoogleSheetsWebhookUrl(e.target.value)}
+                placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                className="w-full bg-[#01140e] border border-emerald-700 rounded-xl p-2.5 text-white font-mono text-[11px] focus:outline-none focus:border-emerald-400"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleTestSheetsWebhook}
+                disabled={isTestingSheets || !googleSheetsWebhookUrl.trim()}
+                className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isTestingSheets ? 'Testing Webhook...' : 'Test Webhook'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAppsScript(!showAppsScript)}
+                className="px-3.5 py-2 rounded-xl bg-[#03261a] hover:bg-[#053625] text-emerald-300 border border-emerald-700/60 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>{showAppsScript ? 'Hide Apps Script Code' : 'Show Apps Script Code'}</span>
+              </button>
+            </div>
+
+            {sheetsStatus && (
+              <div
+                className={`p-2.5 rounded-xl border text-[11px] ${
+                  sheetsStatus.ok
+                    ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                    : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
+                }`}
+              >
+                {sheetsStatus.text}
+              </div>
+            )}
+
+            {showAppsScript && (
+              <div className="rounded-xl bg-[#010b08] border border-emerald-800/60 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-emerald-300 font-bold text-[11px]">
+                    Code.gs — Paste into Extensions &rarr; Apps Script
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_TEMPLATE);
+                      setCopiedScript(true);
+                      setTimeout(() => setCopiedScript(false), 2000);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-800/60 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedScript ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedScript ? 'Copied!' : 'Copy Code'}</span>
+                  </button>
+                </div>
+                <pre className="text-[10px] font-mono text-emerald-200/90 overflow-x-auto max-h-60 custom-scrollbar p-2 bg-black/40 rounded-lg">
+                  {GOOGLE_APPS_SCRIPT_TEMPLATE}
+                </pre>
+              </div>
+            )}
           </div>
         </div>
 

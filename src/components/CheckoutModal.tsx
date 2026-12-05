@@ -17,9 +17,10 @@ import {
   Check,
   Send
 } from 'lucide-react';
-import { CartItem, CouponDiscount, OrderRecord, PaymentMethodType } from '../types';
+import { CartItem, CouponDiscount, OrderRecord, PaymentMethodType, StoreSettings } from '../types';
 import { createOrderInFirestore } from '../lib/firestoreService';
 import { sendTelegramOrderNotificationClient } from '../lib/telegramService';
+import { syncOrderToGoogleSheets, validateAppsScriptUrl } from '../utils/googleSheetsSync';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ interface CheckoutModalProps {
   appliedCoupon: CouponDiscount | null;
   onOrderCreated: (order: OrderRecord) => void;
   onViewInvoice: (order: OrderRecord) => void;
+  storeSettings?: StoreSettings;
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
@@ -36,7 +38,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   cartItems,
   appliedCoupon,
   onOrderCreated,
-  onViewInvoice
+  onViewInvoice,
+  storeSettings
 }) => {
   if (!isOpen) return null;
 
@@ -44,6 +47,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<OrderRecord | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Customer Delivery Info State
   const [customerName, setCustomerName] = useState('');
@@ -84,9 +88,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       : appliedCoupon.value;
   }
 
-  // Royal Mail Shipping Fee £12.00 flat rate for express next-day delivery, or FREE if any item includes free delivery
+  // Royal Mail Shipping Fee (configured in admin settings or £12.00 default), FREE if any item includes free delivery
+  const configuredFee = storeSettings?.tracked24Fee ?? storeSettings?.shippingTracked24Fee;
+  const standardFee = typeof configuredFee === 'number' && configuredFee >= 0 ? configuredFee : 12.00;
   const hasFreeDelivery = safeCartItems.some(i => i?.selectedPack?.freeDelivery);
-  const shippingFee = hasFreeDelivery ? 0 : 12.00;
+  const shippingFee = hasFreeDelivery ? 0 : standardFee;
+  const showBankDetails = storeSettings?.showBankTransferDetails !== false;
 
   const totalDiscount = autoRefillDiscount + loyaltyDiscount + couponDiscountAmount;
   const finalTotal = Math.max(0, rawSubtotal - totalDiscount + shippingFee);
@@ -139,11 +146,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     };
 
     try {
-      // 1. Concurrently save to Firebase Firestore, notify backend server, and trigger Telegram Bot
-      await Promise.allSettled([
+      const sheetTasks: Promise<unknown>[] = [
         createOrderInFirestore(newOrder),
         sendTelegramOrderNotificationClient(newOrder)
-      ]);
+      ];
+
+      if (
+        storeSettings?.googleSheetsAutoSync &&
+        storeSettings?.googleSheetsWebhookUrl &&
+        validateAppsScriptUrl(storeSettings.googleSheetsWebhookUrl).valid
+      ) {
+        sheetTasks.push(
+          syncOrderToGoogleSheets(storeSettings.googleSheetsWebhookUrl, newOrder, 'new_order')
+        );
+      }
+
+      // 1. Concurrently save to Firebase Firestore, notify Telegram Bot, and auto-sync to Google Sheets
+      await Promise.allSettled(sheetTasks);
 
       setCompletedOrder(newOrder);
       onOrderCreated(newOrder);
@@ -292,12 +311,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
+            {formError && (
+              <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-600/50 text-rose-200 text-xs">
+                {formError}
+              </div>
+            )}
+
             <button
               onClick={() => {
-                if (!customerName || !phone || !deliveryAddress || !city || !postcode) {
-                  alert('Please fill in all required delivery fields.');
+                if (!customerName.trim() || !phone.trim() || !deliveryAddress.trim() || !city.trim() || !postcode.trim()) {
+                  setFormError('Please fill in all required delivery fields.');
                   return;
                 }
+                setFormError(null);
                 setStep(2);
               }}
               className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 text-slate-950 font-bold text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer mt-4"
@@ -355,6 +381,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               </label>
             </div>
+
+            {storeSettings?.deliveryTermsText && (
+              <div className="p-3 rounded-xl bg-[#0b0f19] border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+                <strong className="text-cyan-300 block mb-0.5">UK Delivery Terms:</strong>
+                {storeSettings.deliveryTermsText}
+              </div>
+            )}
 
             <div className="flex gap-2 pt-2">
               <button
@@ -511,8 +544,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </p>
             </div>
 
-            {/* Bank Transfer Instructions if Selected */}
-            {completedOrder.paymentMethod === 'bank_transfer' && (
+            {/* Bank Transfer Instructions (ON = direct bank info, OFF = private WhatsApp/Telegram confirmation mode) */}
+            {completedOrder.paymentMethod === 'bank_transfer' && showBankDetails && (
               <div className="bg-[#111c30] border border-slate-700 rounded-xl p-4 text-left text-xs space-y-2">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                   <span className="font-bold text-white flex items-center gap-1.5">
@@ -524,19 +557,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <div className="grid grid-cols-2 gap-2 text-slate-300">
                   <div>
                     <span className="text-[10px] text-slate-400">Bank Name:</span>
-                    <p className="font-semibold text-white">Barclays UK</p>
+                    <p className="font-semibold text-white">{storeSettings?.bankName || 'Barclays UK'}</p>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400">Account Name:</span>
-                    <p className="font-semibold text-white">RE Logistics Ltd</p>
+                    <p className="font-semibold text-white">{storeSettings?.accountName || 'RE Logistics Ltd'}</p>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400">Sort Code:</span>
-                    <p className="font-mono font-bold text-cyan-300">04-00-04</p>
+                    <p className="font-mono font-bold text-cyan-300">{storeSettings?.sortCode || '04-00-04'}</p>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400">Account Number:</span>
-                    <p className="font-mono font-bold text-cyan-300">84920194</p>
+                    <p className="font-mono font-bold text-cyan-300">{storeSettings?.accountNumber || '84920194'}</p>
                   </div>
                 </div>
                 <div className="pt-1 flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800">
@@ -545,12 +578,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </span>
                   <button
                     onClick={() => copyToClipboard(completedOrder.id, 'ref')}
-                    className="text-[10px] bg-slate-800 text-cyan-300 px-2 py-1 rounded flex items-center gap-1 hover:bg-slate-700"
+                    className="text-[10px] bg-slate-800 text-cyan-300 px-2 py-1 rounded flex items-center gap-1 hover:bg-slate-700 cursor-pointer"
                   >
                     {copiedField === 'ref' ? <Check className="w-3 h-3 text-cyan-400" /> : <Copy className="w-3 h-3" />}
                     Copy
                   </button>
                 </div>
+              </div>
+            )}
+
+            {completedOrder.paymentMethod === 'bank_transfer' && !showBankDetails && (
+              <div className="bg-[#111c30] border border-cyan-500/40 rounded-xl p-4 text-left text-xs space-y-2">
+                <div className="flex items-center gap-2 font-bold text-cyan-300">
+                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                  <span>Private Payment Confirmation Mode</span>
+                </div>
+                <p className="text-slate-300 text-[11px] leading-relaxed">
+                  For enhanced privacy, our live bank transfer details are issued privately per order. Please tap WhatsApp or Telegram below with your order reference <strong className="text-white font-mono">{completedOrder.id}</strong> to receive instant payment instructions.
+                </p>
               </div>
             )}
 

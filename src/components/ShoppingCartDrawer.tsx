@@ -17,8 +17,9 @@ import {
   Sparkles,
   Percent
 } from 'lucide-react';
-import { CartItem, CouponDiscount, LoyaltyTier } from '../types';
+import { CartItem, CouponDiscount, LoyaltyTier, StoreSettings } from '../types';
 import { COUPON_CODES, LOYALTY_TIERS } from '../data/medicineCatalog';
+import { getCouponsFromFirestore } from '../lib/firestoreService';
 
 interface ShoppingCartDrawerProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ interface ShoppingCartDrawerProps {
   appliedCoupon: CouponDiscount | null;
   onApplyCoupon: (coupon: CouponDiscount | null) => void;
   onProceedToCheckout: () => void;
+  storeSettings?: StoreSettings;
 }
 
 export const ShoppingCartDrawer: React.FC<ShoppingCartDrawerProps> = ({
@@ -41,7 +43,8 @@ export const ShoppingCartDrawer: React.FC<ShoppingCartDrawerProps> = ({
   onToggleAutoRefill,
   appliedCoupon,
   onApplyCoupon,
-  onProceedToCheckout
+  onProceedToCheckout,
+  storeSettings
 }) => {
   if (!isOpen) return null;
 
@@ -84,28 +87,60 @@ export const ShoppingCartDrawer: React.FC<ShoppingCartDrawerProps> = ({
     }
   }
 
-  // Royal Mail Tracked 24 Shipping (£12.00 flat rate for next-day discreet delivery, or FREE if any item includes free delivery)
+  // Royal Mail Tracked 24 Shipping (admin-configured fee or default £12.00; FREE if any item includes free delivery)
+  const configuredFee = storeSettings?.tracked24Fee ?? storeSettings?.shippingTracked24Fee;
+  const standardShippingFee = typeof configuredFee === 'number' && configuredFee >= 0 ? configuredFee : 12.00;
   const hasFreeDelivery = safeCartItems.some(i => i?.selectedPack?.freeDelivery);
-  const shippingFee = hasFreeDelivery ? 0 : 12.00;
+  const shippingFee = hasFreeDelivery ? 0 : standardShippingFee;
 
   const totalDiscount = autoRefillDiscount + loyaltyDiscount + couponDiscountAmount;
   const finalTotal = Math.max(0, rawSubtotal - totalDiscount + shippingFee);
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     setCouponError('');
     setCouponSuccess('');
 
-    const found = COUPON_CODES.find(
-      c => c.code.toUpperCase() === couponInput.trim().toUpperCase()
-    );
+    const codeNorm = couponInput.trim().toUpperCase();
+    if (!codeNorm) return;
 
-    if (!found) {
-      setCouponError('Invalid coupon code. Try WELCOME15 or PURESLEEP10');
+    // Fetch live coupons from Firestore so admin-created (including hidden) coupons work at checkout
+    let liveCoupons: CouponDiscount[] = COUPON_CODES;
+    try {
+      const fetched = await getCouponsFromFirestore();
+      if (fetched && fetched.length > 0) {
+        liveCoupons = fetched;
+      }
+    } catch {
+      // fall back to defaults
+    }
+
+    const found = liveCoupons.find((c) => c.code.toUpperCase() === codeNorm);
+
+    if (!found || found.active === false) {
+      // Never suggest hidden coupons in error text
+      const publicHints = liveCoupons
+        .filter((c) => !c.hidden && c.active !== false)
+        .slice(0, 2)
+        .map((c) => c.code)
+        .join(' or ');
+      setCouponError(
+        publicHints ? `Invalid coupon code. Try ${publicHints}` : 'Invalid or inactive coupon code.'
+      );
       return;
     }
 
-    if (rawSubtotal < found.minSpend) {
+    if (found.expiryDate && new Date(found.expiryDate) < new Date()) {
+      setCouponError(`Coupon ${found.code} has expired.`);
+      return;
+    }
+
+    if (found.usageLimit && (found.usedCount || 0) >= found.usageLimit) {
+      setCouponError(`Coupon ${found.code} has reached its maximum usage limit.`);
+      return;
+    }
+
+    if (rawSubtotal < (found.minSpend || 0)) {
       setCouponError(`Minimum spend of £${found.minSpend} required for code ${found.code}`);
       return;
     }
