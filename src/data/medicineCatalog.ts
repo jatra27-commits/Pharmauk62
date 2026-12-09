@@ -1342,7 +1342,7 @@ export const FREQUENTLY_ASKED_QUESTIONS = [
   },
   {
     question: 'How do I order or get live support on WhatsApp / Telegram?',
-    answer: 'You can reach us on WhatsApp at 07877 180391 (https://wa.me/message/DCDJEBZXRXSHJ1) or directly on Telegram at @bossofbenzoo (https://t.me/bossofbenzoo). This connects you with our dispensary team for custom orders, fast inquiries, payment verification, and rapid discreet dispatch.'
+    answer: 'You can reach us on WhatsApp at 07460 611908 (https://wa.me/447460611908) or directly on Telegram at @bossofbenzoo (https://t.me/bossofbenzoo). This connects you with our dispensary team for custom orders, fast inquiries, payment verification, and rapid discreet dispatch.'
   }
 ];
 

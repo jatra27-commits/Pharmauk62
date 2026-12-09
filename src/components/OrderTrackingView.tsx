@@ -187,11 +187,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 </button>
 
                 <a
-                  href={`https://wa.me/447877180391?text=Hello%20PureSleep%20Pharma%2C%20checking%20status%20for%20order%20${order.id}`}
+                  href={`https://wa.me/447460611908?text=Hello%20PureSleep%20Pharma%2C%20checking%20status%20for%20order%20${order.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3.5 py-2 rounded-xl bg-[#05251a] hover:bg-[#073826] border border-emerald-700/60 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                  title="WhatsApp Pharmacist: 07877 180391"
+                  title="WhatsApp Pharmacist: 07460 611908"
                 >
                   <MessageCircle className="w-4 h-4 text-emerald-400" />
                   <span>WhatsApp Pharmacist</span>

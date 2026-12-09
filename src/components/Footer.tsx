@@ -258,7 +258,7 @@ export const Footer: React.FC<FooterProps> = ({
             </h4>
             <div className="space-y-2">
               <a
-                href="https://wa.me/message/DCDJEBZXRXSHJ1"
+                href="https://wa.me/447460611908"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-2.5 rounded-xl bg-[#0f172a] hover:bg-[#162238] border border-slate-700 text-slate-200 flex items-center gap-2 transition-colors"
@@ -266,7 +266,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <MessageCircle className="w-4 h-4 text-[#25D366]" />
                 <div>
                   <span className="font-bold text-white block">WhatsApp Direct</span>
-                  <span className="text-[10px] text-emerald-400 font-mono">07877 180391 (+44 7877 180391)</span>
+                  <span className="text-[10px] text-emerald-400 font-mono">07460 611908 (+44 7460 611908)</span>
                 </div>
               </a>
 

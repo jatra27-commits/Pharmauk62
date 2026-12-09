@@ -201,14 +201,14 @@ export const TriageConsultation: React.FC<TriageConsultationProps> = ({
             </div>
 
             <a
-              href="https://wa.me/447877180391?text=Hello%20Dr.%20Vance%2C%20I%20would%20like%20a%20clinical%20consultation."
+              href="https://wa.me/447460611908?text=Hello%20Dr.%20Vance%2C%20I%20would%20like%20a%20clinical%20consultation."
               target="_blank"
               rel="noopener noreferrer"
-              title="WhatsApp Consultation: 07877 180391"
+              title="WhatsApp Consultation: 07460 611908"
               className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#05251a] hover:bg-[#073826] border border-emerald-700/60 text-emerald-300 text-xs font-semibold"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-              <span>WhatsApp (07877 180391)</span>
+              <span>WhatsApp (07460 611908)</span>
             </a>
 
             <a

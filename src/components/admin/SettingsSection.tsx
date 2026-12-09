@@ -64,8 +64,8 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   const [storeName, setStoreName] = useState(settings.storeName || 'PureSleep Dispensary UK');
   const [licenseNumber, setLicenseNumber] = useState(settings.licenseNumber || 'GPhC #9012384');
   const [contactEmail, setContactEmail] = useState(settings.contactEmail || 'dispensary@puresleep.co.uk');
-  const [contactPhone, setContactPhone] = useState(settings.contactPhone || '+44 7877 180391');
-  const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber || '+44 7877 180391');
+  const [contactPhone, setContactPhone] = useState(settings.contactPhone || '+44 7460 611908');
+  const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber || '+44 7460 611908');
   const [physicalAddress, setPhysicalAddress] = useState(settings.physicalAddress || 'Harley Street Medical Quarter, London W1G 9QD');
 
   // Delivery settings

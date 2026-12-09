@@ -239,7 +239,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. 07877 180391"
+                    placeholder="e.g. 07460 611908"
                     className="w-full bg-[#111c30] border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
                   />
                 </div>
@@ -747,13 +747,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </button>
 
               <a
-                href={`https://wa.me/447877180391?text=Hello%20PureSleep%20Pharma%2C%20I%20have%20completed%20Order%20${completedOrder.id}%20for%20%C2%A3${completedOrder.total.toFixed(2)}.%20Please%20confirm%20dispatch.`}
+                href={`https://wa.me/447460611908?text=Hello%20PureSleep%20Pharma%2C%20I%20have%20completed%20Order%20${completedOrder.id}%20for%20%C2%A3${completedOrder.total.toFixed(2)}.%20Please%20confirm%20dispatch.`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-[#25D366]" />
-                <span>Confirm Payment via WhatsApp (07877 180391)</span>
+                <span>Confirm Payment via WhatsApp (07460 611908)</span>
               </a>
 
               <a

@@ -244,7 +244,7 @@ export function getTabSEOMetadata(tab: NavigationTab): SEOMetadata {
     name: 'PureSleep Pharma UK',
     image: DEFAULT_OG_IMAGE,
     url: SITE_URL,
-    telephone: '+44 7877 180391',
+    telephone: '+44 7460 611908',
     priceRange: '££',
     address: {
       '@type': 'PostalAddress',

@@ -306,10 +306,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </button>
 
           <a
-            href={`https://wa.me/447877180391?text=${whatsappMessage}`}
+            href={`https://wa.me/447460611908?text=${whatsappMessage}`}
             target="_blank"
             rel="noopener noreferrer"
-            title="Fast Order via WhatsApp: 07877 180391"
+            title="Fast Order via WhatsApp: 07460 611908"
             className="col-span-1 p-2.5 rounded-xl bg-[#101827] hover:bg-[#16A34A]/20 border border-slate-700 hover:border-[#16A34A]/60 text-[#4ade80] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
           >
             <MessageCircle className="w-4 h-4" />

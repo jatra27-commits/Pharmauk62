@@ -982,8 +982,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   tagline: "Premier UK Online Pharmacy & Discreet Dispensary",
   gphcRegNumber: "GPhC #9012384",
   contactEmail: "dispensary@puresleeppharma.co.uk",
-  contactPhone: "07877 180391",
-  whatsappNumber: "+44 7877 180391",
+  contactPhone: "07460 611908",
+  whatsappNumber: "+44 7460 611908",
   address: "71 Queen Victoria Street",
   city: "London",
   postcode: "EC4V 4BE",
@@ -1137,7 +1137,7 @@ export const DEFAULT_STAFF_MEMBERS: StaffMember[] = [
     status: 'Active',
     lastLogin: 'Active now',
     createdAt: Date.now() - 86400000 * 45,
-    phone: '+44 7877 180391',
+    phone: '+44 7460 611908',
     avatarColor: 'from-emerald-500 to-teal-700'
   },
   {

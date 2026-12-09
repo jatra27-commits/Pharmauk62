@@ -100,14 +100,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </button>
 
             <a
-              href="https://wa.me/message/DCDJEBZXRXSHJ1"
+              href="https://wa.me/447460611908"
               target="_blank"
               rel="noopener noreferrer"
               className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#172339] hover:bg-slate-800 text-emerald-300 border border-slate-700 font-semibold text-sm transition-all flex items-center justify-center gap-2 hover:text-white"
-              title="Order via WhatsApp: 07877 180391"
+              title="Order via WhatsApp: 07460 611908"
             >
               <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0" />
-              <span>WhatsApp: 07877 180391</span>
+              <span>WhatsApp: 07460 611908</span>
             </a>
 
             <a
@@ -204,14 +204,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full lg:w-auto justify-center">
             <a
-              href="https://wa.me/message/DCDJEBZXRXSHJ1"
+              href="https://wa.me/447460611908"
               target="_blank"
               rel="noopener noreferrer"
               className="px-4 py-2.5 rounded-xl bg-[#16A34A]/20 hover:bg-[#16A34A]/30 text-emerald-200 hover:text-white border border-[#16A34A]/50 font-semibold text-xs transition-all flex items-center justify-center gap-2 whitespace-nowrap"
-              title="WhatsApp Wholesale: 07877 180391"
+              title="WhatsApp Wholesale: 07460 611908"
             >
               <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0" />
-              <span>WhatsApp (07877 180391)</span>
+              <span>WhatsApp (07460 611908)</span>
             </a>
 
             <a

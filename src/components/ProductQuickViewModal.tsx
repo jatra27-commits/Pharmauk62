@@ -378,14 +378,14 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             </button>
 
             <a
-              href={`https://wa.me/447877180391?text=${whatsappMessage}`}
+              href={`https://wa.me/447460611908?text=${whatsappMessage}`}
               target="_blank"
               rel="noopener noreferrer"
-              title="Order on WhatsApp: 07877 180391"
+              title="Order on WhatsApp: 07460 611908"
               className="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white flex items-center gap-1.5 text-xs font-semibold"
             >
               <MessageCircle className="w-4 h-4 text-[#25D366]" />
-              <span className="hidden sm:inline">WhatsApp (07877 180391)</span>
+              <span className="hidden sm:inline">WhatsApp (07460 611908)</span>
             </a>
           </div>
 

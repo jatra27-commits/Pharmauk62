@@ -229,14 +229,14 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <span className="text-slate-700 hidden sm:inline">|</span>
             <a
-              href="https://wa.me/message/DCDJEBZXRXSHJ1"
+              href="https://wa.me/447460611908"
               target="_blank"
               rel="noopener noreferrer"
               className="text-emerald-400 hover:text-emerald-300 transition-colors font-medium flex items-center gap-1 whitespace-nowrap"
-              title="Chat on WhatsApp: 07877 180391"
+              title="Chat on WhatsApp: 07460 611908"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
-              <span className="hidden xs:inline sm:inline">WhatsApp:</span> 07877 180391
+              <span className="hidden xs:inline sm:inline">WhatsApp:</span> 07460 611908
             </a>
             <span className="text-slate-700 hidden md:inline">|</span>
             <a
@@ -473,7 +473,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           <div className="pt-2 mt-2 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
             <a
-              href="https://wa.me/message/DCDJEBZXRXSHJ1"
+              href="https://wa.me/447460611908"
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setIsMobileMenuOpen(false)}
@@ -481,7 +481,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <div className="flex items-center gap-2">
                 <MessageCircle className="w-4 h-4 text-[#25D366]" />
-                <span>WhatsApp: 07877 180391</span>
+                <span>WhatsApp: 07460 611908</span>
               </div>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#16A34A]/25 text-emerald-200 font-mono">
                 Online

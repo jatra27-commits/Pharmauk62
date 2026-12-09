@@ -111,19 +111,19 @@ export const FAQSection: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Reach our on-duty UK dispensary team on WhatsApp at <strong className="text-white font-mono">07877 180391</strong> or Telegram <strong className="text-[#60A5FA] font-mono">@bossofbenzoo</strong>. We confirm stock, handle custom orders, and verify Bank Transfer/Crypto payments in real time.
+                Reach our on-duty UK dispensary team on WhatsApp at <strong className="text-white font-mono">07460 611908</strong> or Telegram <strong className="text-[#60A5FA] font-mono">@bossofbenzoo</strong>. We confirm stock, handle custom orders, and verify Bank Transfer/Crypto payments in real time.
               </p>
             </div>
           </div>
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto shrink-0">
             <a
-              href="https://wa.me/message/DCDJEBZXRXSHJ1"
+              href="https://wa.me/447460611908"
               target="_blank"
               rel="noopener noreferrer"
               className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#16A34A] hover:bg-green-500 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 text-white" />
-              <span>WhatsApp: 07877 180391</span>
+              <span>WhatsApp: 07460 611908</span>
             </a>
             <a
               href="https://t.me/bossofbenzoo"
@@ -135,7 +135,7 @@ export const FAQSection: React.FC = () => {
               <span>Telegram: @bossofbenzoo</span>
             </a>
             <a
-              href="tel:07877180391"
+              href="tel:07460611908"
               className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-[#101827] hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Phone className="w-3.5 h-3.5 text-[#60A5FA]" />

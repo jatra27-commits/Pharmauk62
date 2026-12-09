@@ -634,10 +634,10 @@ export function App() {
 
           <a
             id="floating-whatsapp-btn"
-            href="https://wa.me/message/DCDJEBZXRXSHJ1"
+            href="https://wa.me/447460611908"
             target="_blank"
             rel="noopener noreferrer"
-            title="Chat with Pharmacist on WhatsApp: 07877 180391"
+            title="Chat with Pharmacist on WhatsApp: 07460 611908"
             aria-label="Chat with Pharmacist on WhatsApp"
             className="flex items-center gap-2.5 p-2.5 sm:px-3.5 sm:py-2.5 rounded-full bg-[#172339]/95 backdrop-blur-sm hover:bg-[#1e2f4d] border border-[#16A34A]/60 shadow-2xl hover:shadow-emerald-500/20 text-white font-semibold text-xs transition-all duration-200 group"
           >
@@ -649,7 +649,7 @@ export function App() {
                 <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse"></span>
                 WhatsApp Online
               </span>
-              <span className="font-bold text-white text-xs font-mono">07877 180391</span>
+              <span className="font-bold text-white text-xs font-mono">07460 611908</span>
             </div>
           </a>
         </aside>

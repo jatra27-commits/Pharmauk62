@@ -843,7 +843,7 @@ Key facts about PureSleep Pharma:
 - Payment Methods: Instant UK Fast Bank Transfer (Faster Payments), Cryptocurrency (Bitcoin/USDT/ETH), Debit/Credit Card, and Cash on Delivery.
 - Multi-pack volume savings (up to 40% off on 56/112/240 tablet packs).
 - Auto-Refill & Save option gives an extra 10% discount on 30, 60, or 90-day intervals.
-- Customer support channels: Live Chat, WhatsApp (07877 180391 / +44 7877 180391 / https://wa.me/message/DCDJEBZXRXSHJ1), and Telegram (@bossofbenzoo / https://t.me/bossofbenzoo).
+- Customer support channels: Live Chat, WhatsApp (07460 611908 / +44 7460 611908 / https://wa.me/447460611908), and Telegram (@bossofbenzoo / https://t.me/bossofbenzoo).
 
 Tone: Friendly, authoritative, discreet, British healthcare English, reassuring, and helpful. Always provide concise, crystal clear guidance.`;
 
@@ -877,7 +877,7 @@ Tone: Friendly, authoritative, discreet, British healthcare English, reassuring,
     console.error("Support chat error:", error);
     res.status(500).json({
       error: "Support chat unavailable",
-      reply: "We are currently experiencing high volume. You can order directly or message our on-duty team on WhatsApp (07877 180391 / https://wa.me/message/DCDJEBZXRXSHJ1) or Telegram (@bossofbenzoo) for immediate assistance!",
+      reply: "We are currently experiencing high volume. You can order directly or message our on-duty team on WhatsApp (07460 611908 / https://wa.me/447460611908) or Telegram (@bossofbenzoo) for immediate assistance!",
       quickReplies: ["Order via WhatsApp", "Telegram: @bossofbenzoo", "View Sleep Aids", "Track Order"]
     });
   }
